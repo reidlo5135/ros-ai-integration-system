@@ -7,7 +7,7 @@
 #include <stdexcept>
 #include <string>
 
-#include "rois/core/diagnostics.hpp"
+#include "rois/core/diagnostics/diagnostics.hpp"
 #include "rois/runtime/runtime.hpp"
 #include "runtime_impl.hpp"
 #include "test_support.hpp"

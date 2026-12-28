@@ -1,20 +1,13 @@
 #include "rois/runtime/runtime.hpp"
 
-#include <atomic>
 #include <rclcpp/rclcpp.hpp>
 #include <stdexcept>
 #include <thread>
 
+#include "runtime_impl.hpp"
+
 namespace rois::runtime
 {
-struct Runtime::Impl
-{
-  rclcpp::Context::SharedPtr context;
-  rclcpp::Node::SharedPtr node;
-  std::unique_ptr<rclcpp::executors::SingleThreadedExecutor> executor;
-  std::thread spin_thread;
-  std::atomic<bool> closing{false};
-};
 
 Runtime::Runtime() : impl_(std::make_unique<Impl>()) {}
 Runtime::~Runtime()
@@ -92,6 +85,12 @@ void Runtime::teardown()
 
 Runtime::Impl & Runtime::impl()
 {
-  return *impl_;
+  return *this->impl_;
+}
+
+core::Diagnostics Runtime::diagnostics() const
+{
+  std::lock_guard<std::mutex> lock(this->impl_->diagnostics_mutex);
+  return this->impl_->diagnostics;
 }
 }  // namespace rois::runtime

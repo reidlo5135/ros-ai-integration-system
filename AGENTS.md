@@ -206,3 +206,20 @@ ROIS(Robot Observability & Intelligence System)는 기존 ROS 2 로봇 시스템
 
 - [Claude Code] - 사용자 승인에 따라 3단계 앞부분(`Runtime` 시작·종료와 시험)을 커밋하고 푸시했다.
   - `runtime_state_test.cpp`는 필요한 API가 생길 때까지 꺼진 상태로 포함했다.
+
+- [Claude Code] - 사용자가 `Impl` 정의를 `src/runtime_impl.hpp`로 옮긴 것을 검토했다. 사용자 소스는 바꾸지 않았다.
+  - 빌드와 runtime 시험 6개가 CycloneDDS와 Fast DDS에서 통과했고, `runtime_impl.hpp`는 설치되지 않는다.
+  - `Impl`이 `Runtime` 안이 아니라 `rois::runtime` 네임스페이스에 선언됐다. 다른 클래스의 `Impl`과 이름이 겹칠 수 있어 `Runtime::Impl`로 되돌리도록 추천했다. 다음 작업은 이 수정과 `diagnostics()` 구현이다.
+
+- [Claude Code] - 사용자가 `Runtime::Impl`로 되돌린 `runtime_impl.hpp`를 확인했다. 사용자 소스는 바꾸지 않았다.
+  - 빌드와 runtime 시험 6개가 CycloneDDS와 Fast DDS에서 통과했다. `runtime_impl.hpp` 20번 줄의 형식 경고 하나만 남았다.
+  - 다음 작업은 사용자의 `core/diagnostics.hpp`, `diagnostics()`, `FAILED` 전환 구현이다.
+
+- [Claude Code] - 사용자가 추가한 `Diagnostics` 타입과 `Impl` 멤버를 검토했다. 사용자 소스는 바꾸지 않았다.
+  - 타입, 기본값, mutex 배치는 맞다. 빌드와 runtime 시험 6개가 CycloneDDS와 Fast DDS에서 통과했다. `diagnostics()`의 정의와 상태를 바꾸는 코드는 아직 없다.
+  - 사용자가 정한 위치 `rois/core/diagnostics/diagnostics.hpp`에 맞춰 `runtime_state_test.cpp`의 include와 [실습 가이드](docs/development/v0.1-implementation-guide.md)를 고쳤다.
+  - 다음 작업은 사용자의 `runtime.cpp` 상태 전이 구현이다.
+
+- [Claude Code] - 사용자 요청으로 `Runtime::Impl` 분리와 `Diagnostics` 추가를 커밋했다. 푸시는 하지 않았다.
+  - 사용자가 `diagnostics()` 정의를 추가했다. 상태를 바꾸는 코드가 아직 없어 항상 `STOPPED`를 돌려준다. `npm run format:cpp`로 형식을 맞춘 뒤 빌드와 시험 7개가 통과했다.
+  - 다음 작업은 3단계의 나머지다. `start`·`stop`·스레드 끝의 상태 전이와 `closing`, `RuntimeOptions`를 구현한 뒤 `runtime_state_test.cpp`를 켠다.

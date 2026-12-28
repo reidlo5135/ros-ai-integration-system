@@ -3,6 +3,8 @@
 
 #include <memory>
 
+#include "rois/core/diagnostics/diagnostics.hpp"
+
 namespace rois::runtime
 {
 class Runtime
@@ -18,6 +20,8 @@ public:
 
   struct Impl;
   Impl & impl();
+
+  rois::core::Diagnostics diagnostics() const;
 
 private:
   std::unique_ptr<Impl> impl_;
