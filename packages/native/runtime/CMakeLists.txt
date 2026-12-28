@@ -5,7 +5,11 @@ find_package(rclcpp REQUIRED)
 find_package(nav_msgs REQUIRED)
 find_package(rmw_implementation REQUIRED)
 
-add_library(${MODULE_NAME} STATIC src/environment.cpp)
+set(SOURCES
+  src/runtime.cpp
+  src/environment.cpp
+)
+add_library(${MODULE_NAME} STATIC ${SOURCES})
 # Installed as librois_runtime.a: a bare libruntime.a could clash with another package.
 set_target_properties(${MODULE_NAME} PROPERTIES OUTPUT_NAME rois_${MODULE_NAME})
 target_include_directories(${MODULE_NAME}
@@ -25,6 +29,13 @@ install(DIRECTORY include/ DESTINATION include)
 install(TARGETS ${MODULE_NAME} EXPORT rois_targets ARCHIVE DESTINATION lib)
 
 if(BUILD_TESTING)
-  ament_add_gtest(${MODULE_NAME}_test test/environment_test.cpp)
-  target_link_libraries(${MODULE_NAME}_test ${MODULE_NAME})
+  set(TEST_SOURCES
+    test/runtime_test.cpp
+    test/environment_test.cpp
+    # Enable after RuntimeOptions, diagnostics() and src/runtime_impl.hpp exist.
+    # test/runtime_state_test.cpp
+  )
+  ament_add_gtest(${MODULE_NAME}_test ${TEST_SOURCES})
+  target_include_directories(${MODULE_NAME}_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+  target_link_libraries(${MODULE_NAME}_test ${MODULE_NAME} rclcpp::rclcpp)
 endif()

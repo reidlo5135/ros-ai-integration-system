@@ -153,3 +153,56 @@ ROIS(Robot Observability & Intelligence System)는 기존 ROS 2 로봇 시스템
 
 - [Claude Code] - 사용자 요청으로 `.vscode/`를 `.gitignore`에서 빼고 저장소에 포함했다.
   - `settings.json`과 `extensions.json`은 `${workspaceFolder}` 기준 경로만 쓰고 개인 경로나 민감한 값이 없음을 확인했다.
+
+- [Claude Code] - VS Code에서 `environment.cpp`의 `rmw/error_handling.h`를 찾지 못하는 표시를 진단했다. 사용자 소스와 `build/`는 바꾸지 않았다.
+  - clangd가 읽는 `build/compile_commands.json`이 CMake 정리 전에 만들어져, 지금은 없는 `string.cpp`만 담고 있고 ROS include 경로가 없다. 코드와 CMake 설정의 문제는 아니다.
+  - 임시 폴더에서 새로 configure한 결과로 clangd를 실행하자 오류가 4개에서 0개로 줄었다.
+  - 다음 작업은 사용자가 VS Code에서 CMake configure를 다시 실행하고 clangd를 재시작하는 것이다.
+
+- [Claude Code] - 사용자가 추가한 `ros_runtime.cpp`의 헤더를 에디터가 찾지 못하는 원인을 확인했다. 사용자 소스는 바꾸지 않았다.
+  - include 경로는 이미 소스 폴더의 `runtime/include`를 가리킨다. `#include "ros_runtime.hpp"`에 하위 폴더 `rois/runtime/`이 빠진 것이 원인이며 g++에서도 같은 오류가 난다.
+  - `#include "rois/runtime/ros_runtime.hpp"`로 쓰면 g++ 문법 검사가 통과한다. 다음 작업은 사용자의 include 수정과 `RosRuntime` 구현이다.
+
+- [Claude Code] - 사용자가 작성한 3단계 `RosRuntime` 초안을 검토했다. 사용자 소스는 바꾸지 않았다.
+  - 빌드와 `start`·`stop` 호출은 되지만 `spin_thread`를 만들지 않아 Executor가 돌지 않는다. T01은 아직 통과하지 않았다. 남은 항목은 스레드 생성과 예외 처리, `Context::shutdown()` 종료, 자원 해제, Domain ID 전달, 시험 작성이다.
+  - 임시 코드로 비교했다. `spin()` 직전에 `cancel()`을 한 번 부르는 방식은 첫 회에 멈췄고 `Context::shutdown()`은 100회 통과했으며 스레드 수가 늘지 않았다.
+  - `use_sim_time`을 켜면 `/clock`을 구독하고, `/clock`이 없을 때 `node->now()`가 0이다. 32코어에서 실행 중 스레드는 MultiThreaded 44개, SingleThreaded 13개다.
+
+- [Claude Code] - 사용자 요청으로 `runtime_test.cpp`에 3단계 수명주기 시험 4개를 작성했다. C++ 클래스 이름은 사용자가 `Runtime`으로 확정했다. `runtime.hpp`와 `runtime.cpp`는 바꾸지 않았다.
+  - 시작·종료 100회와 스레드 수, 중복 stop, 소멸자 종료, Executor의 요청 처리를 시험한다. 한 회가 10초 넘게 멈추면 시험 프로세스를 끝낸다. 시험에서 rclcpp를 쓰므로 `runtime/CMakeLists.txt`의 시험 target에 `rclcpp::rclcpp`를 링크했다.
+  - 현재 구현은 `spin_thread`가 없어 `ExecutorHandlesRequests`만 실패하며 의도한 결과다. 임시 복사본에서 `cancel()` 한 번 방식은 반복 시험이 멈춤으로 끝났고, `Context::shutdown()` 방식은 CycloneDDS와 Fast DDS에서 모두 통과했다.
+  - 같은 Domain에서 시험을 동시에 여러 개 실행하면 다른 프로세스의 `rois_sdk`가 대신 응답해 잘못 통과할 수 있다.
+  - 실패 뒤 다시 만들기와 `FAILED` 전환은 Domain ID 옵션과 상태 조회가 생긴 뒤 추가한다. 다음 작업은 사용자의 스레드 생성과 종료 방식 구현이다.
+
+- [Claude Code] - `runtime_test.cpp`의 `rclcpp/rclcpp.hpp`와 `std::jthread` 편집기 오류를 진단했다. 소스와 `build/`는 바꾸지 않았다.
+  - 시험 target에 rclcpp를 링크한 뒤 `build/`를 다시 configure하지 않아 `build/compile_commands.json`에 ROS 경로가 없다. `std::jthread` 오류는 헤더를 찾지 못해 이어서 나온 것이다. 임시 폴더에서 새로 configure하면 코드 오류가 없다.
+
+- [Claude Code] - 사용자가 시험 코드 작성을 맡겨 3단계(T01)의 남은 시험을 작성했다. `Runtime` 구현은 사용자가 계속 맡는다.
+  - `runtime_test.cpp`에 중복 `start` 거부를 더하고, 공통 도구를 `test_support.hpp`로 옮겼다. `runtime_state_test.cpp`에는 상태 전이, Domain ID 옵션, 실패 뒤 다시 만들기, 콜백 예외와 예상 밖 종료의 `FAILED` 전환 시험 5개가 있다. 필요한 API가 아직 없어 `runtime/CMakeLists.txt`에서 주석으로 꺼 두었다.
+  - 켜는 데 필요한 이름은 [실습 가이드](docs/development/v0.1-implementation-guide.md) 3단계에 적었다. [검증 전략](docs/development/test-strategy.md) T01의 "같은 핸들 재시작"은 [SDK API](docs/specification/native-api.md)와 맞지 않아 새 `Runtime`을 만드는 것으로 고쳤다.
+  - 임시 구현에서는 11개가 CycloneDDS와 Fast DDS에서 모두 통과했다. Domain 전달, 예외 처리, `FAILED` 기록, 중복 시작 거부를 각각 뺀 구현은 시험이 실패하거나 프로세스가 비정상 종료했다.
+  - 현재 저장소에서는 `ExecutorHandlesRequests`와 `SecondStartIsRejected`가 실패한다. 스레드와 중복 시작 거부가 아직 없기 때문이다. 다음 작업은 사용자의 구현이다.
+
+- [Claude Code] - 사용자의 질문에 따라 `start()`와 `spin()`을 나눌지 검토했다. 소스는 바꾸지 않았다.
+  - 공개 함수는 `start()` 하나로 두고, 스레드를 만드는 부분은 private 함수 `spin()`으로 나누도록 추천했다(`PROPOSED`). ROIS는 실행 중에 구독을 추가하므로 준비와 실행 사이에 호출자가 할 일이 없다. 시작 전에 등록할 것이 생기면 공개 `spin()`을 다시 검토한다.
+
+- [Claude Code] - 사용자가 `start()`·`spin()`·`teardown()`으로 나눈 `Runtime` 구현을 검토했다. 사용자 소스는 바꾸지 않았다.
+  - Executor가 도는 것은 확인했다(`ExecutorHandlesRequests` 통과). `cancel()`을 한 번만 부르는 `stop()` 때문에 시작 직후 종료하는 시험 3개가 멈추고, 중복 `start()`는 비정상 종료한다.
+  - 임시 복사본에서 `stop()`을 `Context::shutdown()` → join → `teardown()`으로 바꾸고 `try` 앞에서 중복 시작을 거부하자 켜져 있는 시험 6개가 두 RMW에서 통과했다. 중복 시작 검사를 `try` 안에 두면 `catch`의 `teardown()`이 실행 중인 Executor를 해제해 비정상 종료한다.
+  - 다음 작업은 사용자의 이 두 가지 수정이다.
+
+- [Claude Code] - 사용자의 질문에 따라 `waiters`가 필요한지 검토했다. 소스는 바꾸지 않았다.
+  - `stop()`에서 부를 것은 rclcpp의 `Context::shutdown()`이며 `Runtime::shutdown()`을 새로 만들 필요는 없다. `waiters`는 다른 스레드에서 Node를 쓰며 기다리는 함수(예: `wait_until_ready`)가 있을 때 필요하고, v0.1 명세에는 그런 함수가 없다. 추가하게 되면 함께 도입한다.
+
+- [Claude Code] - 사용자가 고친 `Runtime::stop()`을 확인하고 스레드 수 시험을 고쳤다. `runtime.cpp`는 바꾸지 않았다.
+  - `Context::shutdown()` 방식으로 바뀌어 종료 시험이 멈추지 않는다. 중복 `start()` 거부가 아직 없어 `SecondStartIsRejected`는 CycloneDDS에서 비정상 종료, Fast DDS에서 멈춤으로 실패한다.
+  - `ThreadStartStopRepeat`이 Fast DDS에서 한 번 실패했다. join한 스레드가 `/proc`에 잠깐 남는데 바로 센 시험의 문제였다. 최대 2초 기다려 원래 수로 돌아오는지 보도록 고쳤고, 스레드를 일부러 새게 한 구현은 여전히 실패한다.
+  - 임시 복사본에서 `try` 앞에 중복 시작 검사를 넣자 시험 6개가 두 RMW에서 10회 반복 모두 통과했다. 다음 작업은 사용자의 이 검사 추가다.
+
+- [Claude Code] - 사용자 요청으로 `runtime.cpp`에 중복 `start()` 거부를 넣고 쓰지 않는 코드를 정리했다.
+  - 이미 시작한 상태에서 `start()`를 부르면 `std::logic_error`를 던진다. `spin_done`, `spin()`의 바깥 `try/catch`, `<chrono>`를 뺐다.
+  - 저장소에서 빌드한 뒤 시험 7개가 CycloneDDS에서, runtime 시험 6개가 Fast DDS에서도 통과했다. clang-format 검사도 통과했다.
+  - `runtime_state_test.cpp`는 아직 꺼져 있다. 다음 작업은 사용자의 `RuntimeOptions`, `diagnostics()`, `runtime_impl.hpp` 구현이다. 변경은 아직 커밋하지 않았다.
+
+- [Claude Code] - 사용자 승인에 따라 3단계 앞부분(`Runtime` 시작·종료와 시험)을 커밋하고 푸시했다.
+  - `runtime_state_test.cpp`는 필요한 API가 생길 때까지 꺼진 상태로 포함했다.

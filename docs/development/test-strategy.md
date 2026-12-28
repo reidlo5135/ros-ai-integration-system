@@ -6,7 +6,7 @@
 
 | ID / 요구 | 수준 | 시나리오 및 확인 |
 | --- | --- | --- |
-| T01 / R01, R06 | Native 통합 | 시작·정지·중복 정지·같은 핸들 재시작과 시작 실패 후 재시도를 실행한다. Thread join, 기존 큐 격리, 정상 종료를 확인한다. |
+| T01 / R01, R06 | Native 통합 | 시작·정지·중복 정지·중복 시작 거부와, 정지 또는 시작 실패 뒤 새 `Runtime`을 만드는 경우를 실행한다. Thread join, `FAILED` 전환, 정상 종료를 확인한다. |
 | T02 / R02 | ROS 통합 | 로컬 isolated Domain에서 알려진 Odometry publisher를 띄운다. discovery에 이름과 타입이 나타나고, 구독 해제의 반환 이후 새 enqueue가 중단되는지 확인한다. |
 | T03 / R03 | ROS·단위 | reliable/best-effort 호환과 불일치, publisher 미기동, 큐 용량 초과를 분리한다. 위치·순번·포화 카운터·최대 점유가 기대와 일치한다. |
 | T04 / R04 | 단위·N-API 경계 | ROS 없이 `BoundedQueue`의 포화, 순서, 꺼내기와 손실 수를 시험한다. 잘못된 인자, 잘못된 토픽 이름, 종료 뒤 호출이 `code`를 가진 JS 오류가 되는지 확인한다. |
