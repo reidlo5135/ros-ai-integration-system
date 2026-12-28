@@ -1,0 +1,31 @@
+{
+    "[typescript][typescriptreact][javascript][json][jsonc][css]": {
+        "editor.defaultFormatter": "esbenp.prettier-vscode",
+        "editor.formatOnSave": true
+    },
+    "prettier.requireConfig": true,
+    "typescript.preferences.includePackageJsonAutoImports": "on",
+    "cmake.sourceDirectory": "${workspaceFolder}/packages/native",
+    "cmake.buildDirectory": "${workspaceFolder}/build",
+    "cmake.cmakePath": "${workspaceFolder}/tools/cmake-with-ros.sh",
+    "cmake.configureOnOpen": false,
+    "[cpp]": {
+        "editor.defaultFormatter": "ms-vscode.cpptools",
+        "editor.formatOnSave": true,
+        "editor.tabSize": 2,
+        "editor.insertSpaces": true,
+        "editor.detectIndentation": false,
+        "files.insertFinalNewline": true,
+        "files.trimFinalNewlines": true
+    },
+    "C_Cpp.clang_format_style": "file",
+    "C_Cpp.clang_format_path": "/usr/bin/clang-format",
+    // No --compile-commands-dir: clangd searches each parent folder and its build/ folder, so it
+    // finds build/ for packages/native and packages/sdk/build/ for the N-API binding.
+    "clangd.arguments": [
+        "--background-index",
+        "-j=4",
+        "--header-insertion=never",
+        "--completion-style=detailed"
+    ]
+}

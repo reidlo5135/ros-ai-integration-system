@@ -27,7 +27,6 @@ __pycache__/
 *.py[cod]
 
 # Local editor settings
-/.vscode/
 .idea/
 /.claude/settings.local.json
 .DS_Store

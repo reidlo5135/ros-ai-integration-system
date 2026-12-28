@@ -150,3 +150,6 @@ ROIS(Robot Observability & Intelligence System)는 기존 ROS 2 로봇 시스템
   - 가이드의 오류를 고쳤다. 애드온에는 `-Wl,--no-undefined`를 쓸 수 없다. `napi_*` 심볼을 Node가 실행 중에 제공하기 때문이다.
   - ROS 환경이 없는 셸에서 `build:sdk`, `test:native`(2개), `test:sdk`(3개)가 통과했고 `test:sdk`는 Fast DDS로도 통과했다. 공개 심볼은 Node-API 진입점 2개다. T01~T06은 아직 없다.
   - 다음 작업은 사용자의 3단계 `Runtime` 수명주기 구현이다. 소스와 설정은 아직 커밋하지 않았다.
+
+- [Claude Code] - 사용자 요청으로 `.vscode/`를 `.gitignore`에서 빼고 저장소에 포함했다.
+  - `settings.json`과 `extensions.json`은 `${workspaceFolder}` 기준 경로만 쓰고 개인 경로나 민감한 값이 없음을 확인했다.
