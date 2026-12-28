@@ -6,13 +6,13 @@ ROIS(Robot Observability & Intelligence System)는 기존 ROS 2 로봇 시스템
 
 참고 저장소 분석, 설계 명세, ADR, 검증 계획은 [문서 인덱스](docs/README.md)에서 확인한다.
 
-- Native Core는 ROS 2 Jazzy, `rclcpp`, C++20을 사용한다. v0.1은 ROS Context, Executor, Topic Discovery, Subscriber, Telemetry Queue, C ABI, JNI PoC를 목표로 한다. 완료 기준은 Java 애플리케이션이 ROS 2 Jazzy 텔레메트리를 수신하고 Native SDK를 안정적으로 시작·종료하는 것이다.
-- 이후 단계에서는 Spring Boot 기반 API와 REST/WebSocket, SQLite와 rosbag2/MCAP 저장소, React/TypeScript와 Electron 기반 ROIS Studio, C++ 분석·학습·추론, 로컬 LLM과 MCP를 순차적으로 검토한다. 상세 버전, 인터페이스 및 배포 구조는 설계 및 검증 결과를 바탕으로 확정한다.
-- ROS 콜백의 수신 처리와 저장·분석 작업을 분리한다. C ABI/JNI 경계에서는 메모리 소유권, 오류 전달, 스레드 및 리소스의 생성·종료를 문서화한다.
+- Native Core는 ROS 2 Jazzy, `rclcpp`, C++20을 사용한다. v0.1은 ROS Context, Executor, Topic Discovery, Subscriber, Telemetry Queue, N-API 애드온, TypeScript client를 목표로 한다. 완료 기준은 Node.js 프로그램이 ROS 2 Jazzy 텔레메트리를 수신하고 Native SDK를 안정적으로 시작·종료하는 것이다.
+- 이후 단계에서는 NestJS 서버와 REST/WebSocket, SQLite와 rosbag2/MCAP 저장소, React/Vite 웹 Studio와 리플레이, C++ 분석·추론과 별도 학습 작업, 로컬 LLM과 MCP를 순차적으로 검토한다. 기록, 리플레이, 학습은 서버와 다른 프로세스에서 실행한다. 상세 버전, 인터페이스 및 배포 구조는 설계 및 검증 결과를 바탕으로 확정한다.
+- ROS 콜백의 수신 처리와 저장·분석 작업을 분리한다. N-API 경계에서는 메모리 소유권, 오류 전달, 스레드 및 리소스의 생성·종료를 문서화한다.
 
 ## 사용자와 AI의 역할
 
-- 사용자가 핵심 아키텍처 결정을 내리고 C++ Native SDK, JNI, 백엔드, 텔레메트리, 분석 알고리즘, GUI를 직접 개발하는 것을 우선한다.
+- 사용자가 핵심 아키텍처 결정을 내리고 C++ Native SDK, N-API, 백엔드, 텔레메트리, 분석 알고리즘, GUI를 직접 개발하는 것을 우선한다.
 - AI는 참고 프로젝트 조사, 요구사항·인터페이스 설계, 기술 검토, ADR, 완료 기준 및 검증 계획 작성을 지원한다. 코드 리뷰와 범위가 정해진 구현 지원은 사용자가 요청할 때 진행한다.
 - 전체 프로젝트 구현, 대규모 코드나 보일러플레이트 생성, 커밋, 푸시, 원격 저장소 생성에는 사용자 승인이 필요하다. 참고 저장소는 읽기 전용으로 다룬다.
 
@@ -37,8 +37,22 @@ ROIS(Robot Observability & Intelligence System)는 기존 ROS 2 로봇 시스템
 | `IMPLEMENTED` | 소스에서 구현을 확인한 범위 |
 | `TESTED` | 테스트 실행 결과를 확인한 범위 |
 | `DEFERRED` | 후속 단계로 미룬 범위 |
+| `SUPERSEDED` | 다른 결정으로 대체되어 더는 따르지 않는 결정 |
 
 검증한 범위와 실행 결과를 구체적으로 적는다. 테스트를 실행하지 않았으면 그 사실과 필요한 경우 이유를 적는다. 성능 목표와 실측 결과는 구분하고, 미측정 값은 목표치 또는 TBD로 명시한다. 문서 본문은 한국어로 작성하고 기술 용어·경로·심볼은 원문을 유지한다.
+
+## 의사결정 변경 이력
+
+이미 확정했던 결정을 바꾼 경우에 최신 항목을 위에 추가한다. 자세한 근거는 ADR에 둔다.
+
+| 날짜 | 변경 전 | 변경 후 | 이유 | 근거 |
+| --- | --- | --- | --- | --- |
+| 2026-12-28 | C++ 패키지 `native/rois_sdk`, target `rois_core`·`rois_runtime` | `packages/native`의 ament 패키지 `rois`, target `rois::core`·`rois::runtime`. binding은 `packages/sdk/binding` | SDK가 `native`와 `packages` 두 곳에 있는 것처럼 보였고 접두사가 반복됐다. C++를 Node 없이 쓸 수 있다는 점은 유지한다. | [ADR-011](docs/decisions/ADR-011-monorepo.md) |
+| 2026-12-28 | 웹과 Electron을 v0.3에 함께 제공 | React·Vite CSR 웹 앱을 먼저 만들고 Electron은 `DEFERRED` | 서버와 화면을 분리하고 웹에 집중한다. | [ADR-008](docs/decisions/ADR-008-studio.md) |
+| 2026-12-28 | Java·Spring Boot 서버, JNI·C ABI 경계, `java/rois-bridge`, `native/rois_jni` | NestJS 서버, N-API 애드온과 TypeScript client(`packages/sdk`) | 사용자가 JNI·Spring Boot를 다른 프로젝트에서 이미 구현했다. 서버와 화면이 타입을 공유하고 Native 경계가 단순해진다. | [ADR-013](docs/decisions/ADR-013-napi-nestjs.md) |
+| 2026-12-28 | `Executor::cancel()` 뒤 join | `Context::shutdown()` 뒤 join | `spin()` 전에 호출한 `cancel()`은 효과가 없어 종료가 멈출 수 있다. | [ADR-002](docs/decisions/ADR-002-native-sdk.md) |
+
+백엔드를 정하는 과정에서 Next.js 단독 구성도 검토했다. 스트리밍 중계만 한다면 가능했으나, rosbag2 관리·리플레이·AI 학습이 계획에 들어오면서 작업과 상태를 관리할 서버가 필요해져 채택하지 않았다.
 
 ## 작업 기록
 
@@ -92,3 +106,29 @@ ROIS(Robot Observability & Intelligence System)는 기존 ROS 2 로봇 시스템
 - [Codex] - GitHub 초기 업로드용 `.gitignore`를 구성하고 문서 커밋 범위를 지정했다.
   - `docs/`와 `AGENTS.md`, `.gitignore`를 초기 커밋에 포함한다. 진행 중인 `native/` 소스는 작업 폴더에서 유지한다.
   - ROS 2·CMake·Gradle 빌드, Studio 의존성, 로컬 설정 및 텔레메트리 파일을 무시하도록 설정하고 대표 경로를 `git check-ignore`로 확인했다.
+
+- [Claude Code] - JNI·Spring Boot를 N-API·Next.js로 바꾸는 안을 검토하고 [ADR-013](docs/decisions/ADR-013-napi-nestjs.md)을 `PROPOSED`로 작성했다. 기존 확정 문서와 사용자 소스는 바꾸지 않았다.
+  - 사용자가 지정한 로컬 N-API 프로젝트의 SDK·스트림 구조를 읽었다(읽기 전용).
+  - 임시 Next.js 16.5.3 앱과 rclcpp 애드온으로 SSE 수신, SIGTERM 종료, HMR을 확인했다. 결과와 한계는 ADR에 있다.
+  - 전환 여부는 사용자가 결정한다. 승인되면 관련 ADR, 명세, 로드맵, 실습 가이드를 고친다.
+
+- [Claude Code] - 사용자의 질문에 따라 [ADR-013](docs/decisions/ADR-013-napi-nestjs.md)에 백엔드 프레임워크 없는 구성과 데이터별 전송 방식을 추가했다. 상태는 `PROPOSED`다.
+  - 바이너리 스트림의 처리량과 느린 클라이언트 처리는 아직 확인하지 않았다. 전환 여부는 사용자 결정을 기다린다.
+
+- [Claude Code] - 사용자가 rosbag2 관리, 리플레이, AI 학습까지 계획에 포함해 [ADR-013](docs/decisions/ADR-013-napi-nestjs.md)의 제안을 Next.js 단독에서 N-API·NestJS 서버와 React·Vite 웹 앱 분리로 바꿨다. 파일 이름도 `ADR-013-napi-nextjs.md`에서 바꿨다.
+  - 기록, 리플레이, 학습은 별도 프로세스로 두고 NestJS는 작업 상태를 관리하는 구성을 제안했다. NestJS 구성은 ROIS에서 아직 시험하지 않았다.
+  - 상태는 `PROPOSED`다. 승인되면 관련 ADR, 명세, 로드맵, 실습 가이드를 고친다.
+
+- [Claude Code] - 사용자가 N-API·NestJS·React/Vite를 확정해 전체 문서를 새 스택에 맞췄다. 사용자 소스는 바꾸지 않았다.
+  - 다시 쓴 문서는 [모듈 설계](docs/architecture/module-design.md), [Native SDK·N-API](docs/architecture/native-sdk.md)(`native-sdk-jni.md`에서 이름 변경), [SDK API](docs/specification/native-api.md), [샘플 형식](docs/specification/telemetry-schema.md), [실습 가이드](docs/development/v0.1-implementation-guide.md), [ADR-013](docs/decisions/ADR-013-napi-nestjs.md)이다. 개요, 요구사항, 아키텍처, 로드맵, 검증 전략, 빌드 환경, 디렉터리 구조, 미결 항목과 관련 ADR도 고쳤다.
+  - ADR-003과 ADR-004는 `SUPERSEDED`로 바꾸고 내용은 보존했다. 이전 검토 중 계속 유효한 항목은 [적용 범위 표](docs/reviews/runtime-interface-review.md#스택-변경-뒤의-적용-범위)에 정리했다.
+  - 계획한 구조를 임시 코드로 만들어 빌드, WebSocket 전달, 시작·종료 100회, SIGTERM을 두 RMW에서 확인했다. 결과는 ADR-013에 있다. ROIS 구현 시험(T01~T06)은 실행하지 않았다.
+  - 문서 링크와 앵커, Mermaid 렌더링을 확인했다.
+  - 다음 작업은 사용자의 실습 1단계다. `rois.h`를 지우고 `rois_core`와 `rois_runtime`으로 나눈다.
+
+- [Claude Code] - 사용자 승인에 따라 C++ 패키지를 `packages/native`로 옮기고 이름에서 `rois_` 접두사를 뺀 구조를 문서에 반영했다.
+  - `native/rois_sdk`를 `packages/native`로 옮기고 `.vscode/settings.json`의 `cmake.sourceDirectory`를 맞췄다. 패키지 안의 파일 내용은 바꾸지 않았다.
+  - 변경 이유와 대안은 [ADR-011](docs/decisions/ADR-011-monorepo.md), 트리와 이름 규칙은 [디렉터리 구조](docs/development/repository-structure.md)에 있다. 모듈 설계, Native SDK, 배포, 빌드 환경, 실습 가이드, ADR-002, ADR-013의 이름도 고쳤다. 애드온 파일 이름은 `rois.node`로 정했다.
+  - 임시 폴더에서 같은 구조의 colcon 빌드, 폴더별 GoogleTest, 다른 CMake 프로젝트의 `find_package(rois)`, npm workspaces를 확인했다. 사용자 소스의 빌드와 ROIS 구현 시험은 실행하지 않았다.
+  - 문서 링크와 앵커, Mermaid 렌더링을 확인했다. `build/`의 CMake 캐시는 옛 경로를 가리키므로 사용자가 다시 configure해야 한다.
+  - 다음 작업은 사용자의 실습 1단계다. 패키지 이름을 `rois`로 바꾸고 `core`와 `runtime`으로 나눈다.

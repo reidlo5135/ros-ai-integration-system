@@ -13,8 +13,8 @@
 
 | 소비 경로 | 소유자 | 유실·장애 처리 |
 | --- | --- | --- |
-| Studio live | Spring Boot의 클라이언트별 bounded queue | 지연 클라이언트의 샘플을 합치거나 연결을 종료하고 gap 표시를 제공한다. |
-| 구조화 지표·이벤트 | Spring Boot의 한 SQLite Writer | 단일 write queue, 배치 트랜잭션, 종료 시 제한 시간 내 flush를 검증한다. 과부하, DB 오류, 미반영 데이터를 세션에 기록한다. |
+| Studio live | NestJS의 클라이언트별 bounded queue | 지연 클라이언트의 샘플을 합치거나 연결을 종료하고 gap 표시를 제공한다. |
+| 구조화 지표·이벤트 | NestJS의 한 SQLite Writer | 단일 write queue, 배치 트랜잭션, 종료 시 제한 시간 내 flush를 검증한다. 과부하, DB 오류, 미반영 데이터를 세션에 기록한다. |
 | 원본 기록 | 별도 rosbag2 Recorder의 DDS 구독 | QoS override, Recorder 상태와 디스크 한도 검증. 기록 결과에는 별도 누락 증거와 상태를 남긴다. |
 | Blackbox | 후속 이벤트 수집기 | 이벤트 전후 윈도와 TF static 등 latched snapshot을 보존한다. 시간창·용량 제한을 동시에 적용하고 truncation을 표시한다. |
 

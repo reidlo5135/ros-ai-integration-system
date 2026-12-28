@@ -9,11 +9,11 @@
 | R01 | Linux/Jazzy에서 Native SDK가 전용 ROS Context와 Executor를 소유한다. | 시작·종료·재시작과 실패 시 자원 회수 로그 |
 | R02 | ROS graph에서 토픽 이름과 타입 목록의 일관된 스냅숏을 조회한다. 설정된 typed 토픽을 구독·해제한다. | 테스트 publisher로 graph 조회·수신·해제 확인 |
 | R03 | 토픽별 QoS와 크기가 제한된 수신 큐를 두고 과부하·불일치를 진단한다. | 호환·비호환 QoS, 큐 포화, 카운터 검증 |
-| R04 | C ABI가 핸들, 버전, 상태 코드, 호출자 소유 버퍼 계약을 제공한다. | C에서 실행하는 API 스모크 테스트와 오류 경로 |
-| R05 | Java PoC가 JNI로 배치를 읽고 ABI·배치 버전, 레코드, 시각·순번을 확인한다. | Jazzy publisher → JVM 통합 시험 |
-| R06 | 정상·실패 종료 경로에서 폴러, 콜백, 스레드, 핸들의 수명이 맞물린다. | 반복 재시작, 종료 중 폴링, sanitizer 대상 시험 |
+| R04 | N-API 경계가 인자 검사, C++ 예외 변환, 스레드 간 전달, 종료 뒤 호출 차단을 제공한다. | 큐 단위 시험, 잘못된 입력과 종료 뒤 호출 시험 |
+| R05 | Node PoC가 TypeScript client로 샘플의 값, 시각, 순번을 확인한다. | Jazzy publisher → Node 통합 시험 |
+| R06 | 정상·실패 종료 경로에서 콜백, 스레드, JS로 전달 중인 호출, 애드온 객체의 수명이 맞물린다. | 반복 재시작, 수신 중 종료, sanitizer 대상 시험 |
 
-초기 수직 경로의 제안 범위는 로컬 ROS Domain 하나, SDK 인스턴스 하나, 설정 가능한 `nav_msgs/msg/Odometry` 토픽이다. v0.1은 명시적인 typed 구독부터 검증한다. 범용 serialized subscription, 다중 로봇, 장기 저장, Spring Boot 서비스, Studio, 온라인 추론·MCP는 각 후속 단계에서 다룬다.
+초기 수직 경로의 제안 범위는 로컬 ROS Domain 하나, SDK 인스턴스 하나, 설정 가능한 `nav_msgs/msg/Odometry` 토픽이다. v0.1은 명시적인 typed 구독부터 검증한다. 범용 serialized subscription, 다중 로봇, 장기 저장, NestJS 서버, Studio, 온라인 추론·MCP는 각 후속 단계에서 다룬다.
 
 ## 후속 요구사항
 

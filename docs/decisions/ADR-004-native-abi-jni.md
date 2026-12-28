@@ -2,7 +2,7 @@
 
 [결정 인덱스](README.md) · [Native API](../specification/native-api.md)
 
-- **상태** `USER_CONFIRMED`. 2026-12-28에 polling, 버퍼 소유권과 아래 세부 결정을 확정했다. 구현 시험은 아직 하지 않았다.
+- **상태** `SUPERSEDED`(2026-12-28). [ADR-013](ADR-013-napi-nestjs.md)으로 대체했다. 아래는 당시 결정의 기록이며 구현하지 않는다.
 - **맥락** C++·ROS 타입의 소유권을 Java에 노출하면 객체 수명과 ABI가 혼재한다.
 - **결정** Native Core는 C ABI와 opaque handle을 제공하고 JNI가 이를 사용한다. Java가 할당한 direct buffer에 polling으로 인코딩한다.
 - **세부 결정** 근거는 [인터페이스·런타임 검토](../reviews/runtime-interface-review.md)에 있다.

@@ -29,7 +29,7 @@
 | ROS 수집 | `main`이 Context와 basic executor를 띄우고 `RobotTelemetryServerNode::new`가 odom, IMU, scan, twist, battery, TF, rosout의 typed 구독과 QoS를 설정한다. odom 지표와 rosout 이벤트가 DB로 전달되며 나머지 구독은 해당 코드에서 로그를 남긴다. | [node.rs](https://github.com/reidlo5135/ros-telemetry-server/blob/48cbc06d4b4b8767baefdee95347c5fa4468f06c/src/rcl/node.rs) · [params.rs](https://github.com/reidlo5135/ros-telemetry-server/blob/48cbc06d4b4b8767baefdee95347c5fa4468f06c/src/rcl/params.rs) |
 | 저장·설정 | Writer 스레드 하나와 `mpsc::channel`을 사용한다. 연결에 WAL을 설정하고 `metric_samples`·`event_logs`와 인덱스를 만든다. YAML의 `batch_size`, `flush_interval_ms`는 노드가 읽어 로그에 표시하지만 Writer는 레코드마다 `execute`한다. 채널 상한과 명시적인 Writer join은 이 구현에서 확인되지 않았다. | [writer.rs](https://github.com/reidlo5135/ros-telemetry-server/blob/48cbc06d4b4b8767baefdee95347c5fa4468f06c/src/db/writer.rs) · [schema.rs](https://github.com/reidlo5135/ros-telemetry-server/blob/48cbc06d4b4b8767baefdee95347c5fa4468f06c/src/db/schema.rs) · [YAML](https://github.com/reidlo5135/ros-telemetry-server/blob/48cbc06d4b4b8767baefdee95347c5fa4468f06c/config/robot_telemetry_server.yaml) |
 
-**검증 범위.** 추적 소스에서 테스트 디렉터리와 Rust 테스트 속성을 찾지 못했다. 조사 환경은 Jazzy이며 Humble/rclrs 빌드 도구가 없어 RTS 빌드와 런타임은 미검증이다. Jazzy 적용 시 ROS 메시지 의존성, QoS, 토픽별 실제 샘플과 Native/Java 경로를 별도로 확인한다.
+**검증 범위.** 추적 소스에서 테스트 디렉터리와 Rust 테스트 속성을 찾지 못했다. 조사 환경은 Jazzy이며 Humble/rclrs 빌드 도구가 없어 RTS 빌드와 런타임은 미검증이다. Jazzy 적용 시 ROS 메시지 의존성, QoS, 토픽별 실제 샘플과 Native/Node 경로를 별도로 확인한다.
 
 ## ros-rcs
 

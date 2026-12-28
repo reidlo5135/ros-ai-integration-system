@@ -4,6 +4,23 @@
 
 2026-12-28에 v0.1 설계 초안을 검토한 결과다. 런타임 가정은 개발 호스트에서 작은 시험 코드로 확인했다. 변경안 RR-01~RR-12와 D-01~D-06은 같은 날 사용자가 추천안대로 확정했다(`USER_CONFIRMED`). 아래 표의 '현재 초안'은 변경 전 명세를 뜻한다.
 
+## 스택 변경 뒤의 적용 범위
+
+이 검토는 JNI·Spring Boot를 전제로 했다. 같은 날 [ADR-013](../decisions/ADR-013-napi-nestjs.md)으로 스택이 바뀌어 아래와 같이 적용한다. 이후 절은 당시 기록이다.
+
+| 항목 | 적용 | N-API에서의 형태 |
+| --- | --- | --- |
+| RR-01, RR-04, RR-05, RR-12 | 유지 | `Context::shutdown()`, 스레드 예외 처리, 구독 상태 수명, Domain ID 필수 |
+| RR-03 | 유지 | 전역 ROS 객체 금지. `process.exit` 전에 `stop` 완료 |
+| RR-08, D-02 | 유지 | 배치 헤더 대신 샘플의 `receivedMonoNs` 필드 |
+| RR-09, RR-10 | 변경 | join 뒤 남은 샘플을 JS에 전달. 상태표는 [SDK API](../specification/native-api.md#상태별-허용-호출) |
+| RR-11, D-04 | 변경 | Java bridge 대신 NestJS와 무관한 `packages/sdk` |
+| D-05 | 유지 | 수집 세션 하나에 SDK 하나 |
+| RR-02 | 불필요 | JS 객체가 C++ 객체를 소유하므로 핸들 표가 없음 |
+| RR-06, D-01 | 불필요 | poll 대신 `ThreadSafeFunction`이 JS를 깨움 |
+| RR-07 | 불필요 | C++ 예외를 JS `Error`로 변환 |
+| D-03 | 불필요 | Java 패키지 대신 npm 패키지 `@rois/sdk` |
+
 ## 확인한 런타임 동작
 
 환경은 Ubuntu 24.04.5, rclcpp 28.1.23, OpenJDK 21.0.13.1, g++ 13.3.0이다. ROS Domain을 분리하고 discovery를 LOCALHOST로 제한했다. 시험 코드는 저장소에 넣지 않았다. ROIS 구현의 시험 결과가 아니라 설계 가정의 확인 결과다.
@@ -38,7 +55,7 @@
 | RR-07 | 중간 | `rois_create`가 실패하면 핸들이 없어 진단 API로 원인을 읽을 수 없다. | 스레드별 마지막 오류를 돌려주는 `rois_last_error`를 추가한다. |
 | RR-08 | 중간 | 배치에 monotonic 수신 시각이 없다. [벤치마크 계획](../research/experiment-benchmark.md)의 Native → Java 지연을 계산할 수 없다. | 레코드 헤더에 `received_mono_ns`(i64)를 추가한다. 헤더는 48에서 56 bytes가 된다. |
 | RR-09 | 중간 | 종료할 때 큐에 남은 정상 샘플이 모두 손실로 처리된다. | 정상 종료는 unsubscribe → `EMPTY`까지 poll → stop 순서로 한다. ABI 변경은 없다. |
-| RR-10 | 중간 | `FAILED`에서 허용되는 호출이 정해지지 않았다. | [상태별 허용 호출](../architecture/module-design.md#상태별-허용-호출) 표를 명세에 추가한다. |
+| RR-10 | 중간 | `FAILED`에서 허용되는 호출이 정해지지 않았다. | [상태별 허용 호출](../specification/native-api.md#상태별-허용-호출) 표를 명세에 추가한다. |
 | RR-11 | 중간 | v0.2가 v0.1의 Java bridge를 이어받는다고 했지만 bridge는 `examples/` 안에 있다. | Spring에 의존하지 않는 라이브러리 `java/rois-bridge/`로 분리하고 PoC와 서버가 함께 쓴다. |
 | RR-12 | 중간 | 개발 셸이 `ROS_DOMAIN_ID`를 설정해 두면 PoC가 실제 로봇의 Domain에 참여할 수 있다. | Domain ID를 필수 구성 값으로 받고 시험은 전용 Domain과 LOCALHOST를 쓴다. |
 
@@ -57,7 +74,7 @@ RR-02와 RR-06은 사용자의 이전 로컬 JNI·Spring Boot 프로젝트에서
 | D-05 | v0.2에서 수집 세션과 Native 핸들의 관계는? | 세션 하나에 핸들 하나 | 핸들을 공유하면 discovery를 반복하지 않지만, 한 세션의 재시작이 다른 세션에 영향을 준다. |
 | D-06 | RR-01~05, 07, 09, 10, 12의 변경안을 명세에 반영할 것인가? | 모두 반영 | 현재 초안대로 구현하면 위 문제가 남는다. |
 
-결과는 [Native API](../specification/native-api.md), [배치 스키마](../specification/telemetry-schema.md), [Native SDK·JNI](../architecture/native-sdk-jni.md), [디렉터리 구조](../development/repository-structure.md)와 [ADR-002](../decisions/ADR-002-native-sdk.md), [ADR-003](../decisions/ADR-003-spring-boot.md), [ADR-004](../decisions/ADR-004-native-abi-jni.md), [ADR-011](../decisions/ADR-011-monorepo.md)에 반영했다.
+당시 결과는 명세와 ADR-002, 003, 004, 011에 반영했다. 현재 유효한 내용은 위의 [적용 범위](#스택-변경-뒤의-적용-범위)를 따른다.
 
 ## 아직 확인하지 않은 것
 

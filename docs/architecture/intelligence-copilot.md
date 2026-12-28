@@ -30,6 +30,6 @@ flowchart LR
 | Agent Host / MCP Client | 모델 세션과 도구 목록 관리, tool 호출 검증, 요청 범위·기한·응답 증거 결합 |
 | Local LLM | 사용자 의도와 도구 결과를 구조화해 설명 · Ollama/llama.cpp 후보 |
 | MCP Server | 좁은 입력 스키마·권한·timeout으로 ROIS API에 접근 |
-| Spring Boot / C++ | 요청마다 로봇·세션 권한 확인, 실제 데이터 조회와 수치 계산 |
+| NestJS / C++ | 요청마다 로봇·세션 권한 확인, 실제 데이터 조회와 수치 계산 |
 
 초기 tool은 로봇·세션 상태, 기간 조회, 기존 진단 결과를 읽는다. 로그, ROS 문자열, 모델 출력은 데이터로 취급하고 각 입력의 내용에 따라 도구 권한을 확대하지 않는다. 임의 SQL·Shell 실행, 로봇 명령, 모델 활성화는 도구 목록에서 제외한다. 쿼리 결과에 출처, 시간 범위, 분석·모델 버전, 표본과 누락 상태를 포함한다. 데이터가 부족하면 상태와 부족한 항목을 표시한다. [MCP Specification](https://modelcontextprotocol.io/specification/2025-11-25)

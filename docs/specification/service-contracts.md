@@ -15,6 +15,8 @@
 | `POST /sessions` · `POST /sessions/{sessionId}/stop` | 등록된 로봇 수집 세션 생성·정지. 생성 요청은 같은 멱등 키와 같은 body를 동일 결과로 처리하고, 반복 stop은 현재 상태를 반환 |
 | `GET /sessions/{sessionId}/telemetry` · `/events` | topic/metric 및 기간 필터, 보존 범위·표본·누락 상태, 다음 커서 |
 | `GET /sessions/{sessionId}/recordings` | recording 상태, 조회 가능한 범위와 권한이 있는 다운로드 참조 |
+| `GET /recordings` · `GET /recordings/{recordingId}` | bag 목록, 크기, 시간 범위, 토픽, 상태 |
+| `GET /jobs/{jobId}` · `POST /jobs/{jobId}/cancel` | 기록·리플레이·학습 작업의 상태, 진행률, 종료 코드와 취소 |
 | `GET /sessions/{sessionId}/replay` | v0.3에서 READY 기록의 시간 범위와 프레임 단위 읽기 |
 
 오류에는 `code`, `message`, `requestId`를 포함한다. 잘못된 필터·버전은 400, 인증·권한은 401/403, 없는 리소스는 404, 상태/멱등 키 충돌은 409, 한도는 429, 일시 사용 불가는 503을 후보로 둔다. 유효한 쿼리에 데이터가 없는 경우에는 빈 결과와 상태를 정상 응답으로 제공한다.
@@ -32,6 +34,7 @@
 | `topic_registry` | `id`, `session_id` FK, 토픽 이름·타입·QoS·단위. 세션 내 토픽 이름과 메시지 타입 조합을 유일하게 관리 |
 | `metric_samples` | `id`, 세션·토픽 참조, Native 구독 ID/순번(있는 경우), metric 이름과 값·단위, 두 시각, 품질 |
 | `event_logs` | `id`, 세션·선택 토픽, 시각, 종류·severity, 출처, 구조화 세부 필드 |
+| `jobs` | `id`, 종류, 상태, PID, 시작·종료 시각, 종료 코드, 오류, 입력 참조 |
 | `recordings` | `id`, 세션 참조, storage format, 서비스 관리 경로, 상태, 기록 범위, 누락 증거 |
 
 세션-토픽 불일치는 FK 또는 Writer 입력 검증으로 거부한다. SQLite 스키마 변경은 번호가 있는 마이그레이션으로 관리한다. MCAP recording ID와 DB 상태로 원본을 찾아가며 외부 입력을 임의 파일 경로로 해석하지 않는다. v0.3은 읽기 전용 재생에서 원본 stamp 기준 정렬 불일치와 TF 재구성 규칙을 별도 fixture로 고정한다. [저장 아키텍처](../architecture/telemetry-data.md)

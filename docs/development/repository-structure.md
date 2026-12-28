@@ -7,8 +7,8 @@
 ```text
 ros-rois/
 ├── AGENTS.md                   AI 협업 및 작업 기록
-├── native/
-│   └── rois_sdk/               ament 패키지. 사용자가 구현 중
+├── packages/
+│   └── native/                 C++ 전용 ament 패키지. 사용자가 구현 중
 └── docs/
     ├── README.md               문서 인덱스
     ├── 00-project-overview.md
@@ -26,39 +26,53 @@ ros-rois/
 ## v0.1 구현 시작 시 추가할 구조
 
 ```text
-native/
-├── rois_sdk/                   ament 패키지 rois_sdk
+package.json                    npm workspaces 루트
+packages/
+├── native/                     C++ 전용. ament 패키지 rois (colcon)
 │   ├── package.xml
-│   ├── CMakeLists.txt
-│   ├── include/rois/           공개 C ABI 헤더
-│   ├── src/                    SDK·큐·C ABI, librois_core.so
-│   └── test/                   GoogleTest, C ABI smoke
-└── rois_jni/                   ament 패키지 rois_jni
-    ├── package.xml
-    ├── CMakeLists.txt
-    └── src/                    JNI 어댑터, librois_jni.so
-java/
-└── rois-bridge/                Gradle 라이브러리, 패키지 dev.rois.bridge
-    └── src/                    JNI 선언, 수명주기 API, decoder, 폴러와 시험
+│   ├── CMakeLists.txt          core와 runtime을 add_subdirectory
+│   ├── core/                   rois::core. 값 타입, 큐. rclcpp 없음
+│   │   ├── CMakeLists.txt
+│   │   ├── include/rois/core/
+│   │   └── test/               GoogleTest
+│   └── runtime/                rois::runtime. rclcpp, 정적 라이브러리
+│       ├── CMakeLists.txt
+│       ├── include/rois/runtime/
+│       ├── src/
+│       └── test/               GoogleTest
+└── sdk/                        npm 패키지 @rois/sdk
+    ├── CMakeLists.txt          cmake-js, rois.node
+    ├── binding/                N-API binding, exports.map
+    ├── src/                    TypeScript client와 타입
+    └── test/                   Node 단위·통합 시험
 examples/
-└── java-sdk-poc/               rois-bridge를 사용하는 수신 PoC
+└── node-sdk-poc/               수신한 샘플을 출력하는 스크립트
 tests/
-└── integration/                ROS publisher → JVM 통합 시험과 fixture
+└── integration/                ROS publisher → Node 통합 시험과 fixture
 ```
 
-ament 패키지의 디렉터리 이름은 `package.xml`의 패키지 이름과 같게 한다. 빌드에 필수는 아니지만 ROS 관례와 맞고 찾기 쉽다. 아래 후속 버전의 `native/` 후보 이름도 패키지를 만들 때 이 규칙에 맞춘다.
+이름은 다음과 같이 정한다.
 
-첫 수직 경로에서는 큐를 `rois_sdk` 내부에 둔다. `telemetry-core`는 정규화·다중 소비자 경계가 실제로 필요한 v0.2 이후에 패키지 분리를 검토한다. 각 ament 패키지에는 독립적인 매니페스트와 의존성을 둔다.
+| 대상 | 규칙 | 예 |
+| --- | --- | --- |
+| 폴더 | 제품 이름을 붙이지 않는다. | `packages/native/core` |
+| 헤더와 네임스페이스 | `rois/` 아래에 둔다. | `rois/core/...`, `rois::core` |
+| CMake target | 안에서는 짧게 쓰고 `rois::`를 붙여 내보낸다. | `core` → `rois::core` |
+| ament 패키지 | `rois` 하나다. 패키지 이름에 `/`를 쓸 수 없고, `core` 같은 이름은 다른 패키지와 겹칠 수 있다. | `find_package(rois)` |
+| 설치하는 라이브러리 | 겹치지 않게 파일 이름에만 접두사를 붙인다. | `librois_runtime.a` |
+| npm 패키지 | `@rois/` 아래에 둔다. | `@rois/sdk` |
+
+`packages/native`와 `packages/sdk`를 나눈 이유는 리플레이, 분석 같은 C++ 프로그램이 Node 없이 `rois::core`와 `rois::runtime`을 쓸 수 있게 하기 위해서다. 첫 수직 경로에서는 큐를 `core`에 둔다. 정규화·다중 소비자 경계는 실제로 필요한 v0.2 이후에 분리를 검토한다. 새 C++ 기능은 `packages/native` 아래에 폴더로 추가한다. colcon은 `package.xml`이 있는 폴더의 안쪽을 더 검색하지 않으므로 그 안에 다른 ament 패키지를 넣지 않는다.
 
 ## 버전별 확장
 
 | 첫 도입 | 경로 | 소유 범위 |
 | --- | --- | --- |
-| v0.2 | `services/api-server/`, `contracts/`, `native/telemetry-core/` 후보 | Spring Boot/Gradle, API·스키마 계약, 수집 파이프라인 |
+| v0.2 | `apps/server/`, `packages/contracts/` | NestJS 서버, 생성한 API 타입과 WebSocket 스키마 |
 | v0.2+ | `ros/` | 필요한 시점에만 bringup, 메시지, 독립 rosbag2 기록 패키지 추가 |
-| v0.3 | `apps/studio-web/`, `apps/studio-desktop/`, `packages/` | npm workspaces, Web/Electron 진입점, API Client·UI·Canvas·Charts의 실제 공유 코드 |
-| v0.4–v0.5 | `native/analytics-core/`, `native/ml-core/`, `native/inference-core/`, `experiments/` | 분석·학습·추론과 재현 가능한 실험 |
-| v0.6 | `services/mcp-server/`, `services/agent-host/` | MCP 도구와 로컬 모델 세션 |
+| v0.3 | `apps/web/`, `packages/native/replay/` 후보, 필요한 `packages/` | React·Vite 웹 앱, MCAP 리플레이 프로세스, 실제로 공유하는 UI 코드. Electron 진입점은 이후 검토 |
+| v0.4–v0.5 | `packages/native/` 아래 `analytics/`, `ml/`, `inference/`, `workers/training/`, `experiments/` | 분석·추론, 별도 학습 작업과 재현 가능한 실험 |
+| v0.6 | `apps/mcp-server/`, `apps/agent-host/` | MCP 도구와 로컬 모델 세션 |
 | v1.0 이전 | `deploy/`, `tests/benchmark/`, `tests/e2e/` | 실행 사용자와 배포 요구가 정해지면 추가 |
 
-기능을 구현할 때 해당 디렉터리를 만든다. 생성물·로그·DB·bag·모델 데이터는 소스 경로와 분리한다. ROS 패키지 discovery와 JVM/npm의 빌드 진입점은 분리하고, 계약 스키마는 `contracts/`에서 버전으로 관리한다. [ADR-011](../decisions/ADR-011-monorepo.md)
+기능을 구현할 때 해당 디렉터리를 만든다. 생성물·로그·DB·bag·모델 데이터는 소스 경로와 분리한다. colcon은 `--base-paths packages/native`로 실행한다. `packages/` 전체를 검색하면 `CMakeLists.txt`가 있는 `packages/sdk`도 빌드 대상으로 잡는다. npm workspaces는 `packages/*`와 `apps/*`를 쓰며, `package.json`이 없는 `packages/native`는 무시한다. 계약 스키마는 `packages/contracts/`에서 버전으로 관리한다. [ADR-011](../decisions/ADR-011-monorepo.md)

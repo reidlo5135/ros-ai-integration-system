@@ -2,6 +2,8 @@
 
 [문서 홈](../README.md) · [ADR 인덱스](../decisions/README.md) · [미결 항목](open-issues.md)
 
+> 최초 설계에 대한 검토 기록이다. JNI·Spring Boot에 관한 내용은 [ADR-013](../decisions/ADR-013-napi-nestjs.md)으로 대체됐다.
+
 ## 근거에 따른 설계 조정
 
 | 사용자 초안의 방향 | 이번 제안과 근거·트레이드오프 |
@@ -14,7 +16,7 @@
 ## 교차 검토
 
 - [요구사항](../01-requirements.md) R01~R06의 v0.1 범위와 [검증 전략](../development/test-strategy.md) T01~T06의 증거를 연결했다. 이후 기술은 [로드맵](../development/roadmap.md)의 단계에 배치했다.
-- Native SDK의 유효 핸들, 메모리 소유자와 stop 순서를 [Native 아키텍처](../architecture/native-sdk-jni.md)와 [C ABI](../specification/native-api.md)에 일치시켰다. C 경계 버전, payload encoding, 외부 서비스 버전은 각각 용도가 다르다.
+- Native SDK의 유효 핸들, 메모리 소유자와 stop 순서를 [Native 아키텍처](../architecture/native-sdk.md)와 [C ABI](../specification/native-api.md)에 일치시켰다. C 경계 버전, payload encoding, 외부 서비스 버전은 각각 용도가 다르다.
 - v0.2 이후 [서비스 계약](../specification/service-contracts.md)과 [데이터 소유권](../architecture/telemetry-data.md)에서 세션과 기록 상태, Writer 소유권, live/저장 유실 정책을 맞췄다. 재생은 ROIS 읽기 경로에 한정한다.
 - [분석 엔진](../architecture/intelligence-copilot.md)과 [Observer-first ADR](../decisions/ADR-012-observer-first.md)은 같은 제어 권한 경계를 사용한다. 예측·진단의 근거 결합과 저장 결과 조회를 우선한다.
 - Native crash에 따른 JVM 종료, 큐·QoS 포화, 라이선스 불명확, DB/파일 복구가 주요 위험이다. 사용자 검토 및 PoC 이후 확정할 판단은 [미결 항목](open-issues.md)에 남겼다. ROIS의 구현 시험과 성능 측정은 아직 시작 전이다.

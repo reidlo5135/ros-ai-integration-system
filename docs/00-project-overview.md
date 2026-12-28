@@ -7,10 +7,10 @@ ROIS(Robot Observability & Intelligence System)는 ROS 2의 데이터 수집, �
 | 계층 | 사용자 지정 기술 방향 | 첫 검증 |
 | --- | --- | --- |
 | ROS / Native | ROS 2 Jazzy, C++20, rclcpp, CMake/ament_cmake/colcon, GoogleTest | v0.1 구독·수명주기·QoS |
-| Native 연동 | C ABI, opaque handle, Linux 공유 라이브러리, JNI | v0.1 소유권·배치·Java 수신 |
-| 서버·저장소 | Java, Spring Boot, Gradle, REST, WebSocket, SQLite, rosbag2/MCAP | v0.2 저장·조회·스트리밍 |
-| Studio | React, TypeScript, Vite, Electron, Canvas/WebGL 후보 | v0.3 관측과 재생 비교 |
+| Native 연동 | Node-API(N-API) 애드온, node-addon-api, cmake-js, TypeScript client | v0.1 소유권·스레드 전달·Node 수신 |
+| 서버·저장소 | Node.js, TypeScript, NestJS, npm workspaces, REST, WebSocket, SQLite, rosbag2/MCAP | v0.2 저장·조회·스트리밍 |
+| Studio | React, TypeScript, Vite(CSR), Canvas/WebGL 후보. Electron은 이후 검토 | v0.3 관측과 재생 비교 |
 | 분석·학습 | C++와 Eigen, 오프라인 학습, 온라인 추론. LibTorch/ONNX Runtime은 검증 후보 | v0.4 분석 기준선, v0.5 모델 파이프라인 |
 | Copilot | MCP, 로컬 LLM 우선. Ollama/llama.cpp는 검증 후보 | v0.6 관측 데이터 기반 리포트 |
 
-사용자가 핵심 설계 결정을 내리고 SDK, JNI, 백엔드, 분석, GUI를 직접 개발한다. 설계 문서는 그 순서와 검증 기준을 제공한다. 상세 의존성 버전과 벤치마크 목표는 환경 검증 후 확정한다. 단계별 범위는 [로드맵](development/roadmap.md), 확정 여부는 [ADR](decisions/README.md)에 있다.
+사용자가 핵심 설계 결정을 내리고 SDK, N-API, 백엔드, 분석, GUI를 직접 개발한다. 설계 문서는 그 순서와 검증 기준을 제공한다. 상세 의존성 버전과 벤치마크 목표는 환경 검증 후 확정한다. 단계별 범위는 [로드맵](development/roadmap.md), 확정 여부는 [ADR](decisions/README.md)에 있다.

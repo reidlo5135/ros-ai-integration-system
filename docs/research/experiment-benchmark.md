@@ -7,12 +7,12 @@
 | 구간 | 워크로드와 지표 |
 | --- | --- |
 | Native only | 정해진 수·주기의 Odometry publisher, 단일/증가 부하, queue occupancy·수신율·drop·CPU/RSS |
-| Native + JNI | 같은 입력의 C ABI 소비와 JNI 소비를 비교, poll batch 크기별 왕복 호출 비용·버퍼 복사량·지연 분포 |
+| Native + N-API | 같은 입력을 C++ handler와 JS 콜백에서 받아 비교. JS 호출 한 번에 전달한 샘플 수, 객체 변환 비용, `receivedMonoNs` 기준 지연 분포, 이벤트 루프 지연 |
 | v0.2 저장·서비스 | 평시/포화, 저장 지연/실패, DB write/query throughput, batch commit, gap, Recorder 누락, WebSocket 소비 차이 |
 | v0.3 화면·재생 | 고정 map/scan·TF 시나리오, 프레임 지연/FPS, seek와 재생 시간 오차 |
 | v0.4+ 분석·ML | 기능별 inference latency·resource usage, 학습 동시 실행 영향, 오류와 분석 품질 |
 
-실험 기록마다 목적, 데이터/토픽과 발행 주기·메시지 크기, 로봇 수, git revision, OS/ROS/RMW/JDK/컴파일러, CPU/RAM, 실행 시간·워밍업·반복 횟수, 수집 방법과 한계를 남긴다. 단계별 지연은 동일 호스트의 monotonic 계측을 우선한다. 다른 호스트의 시각을 비교할 경우 시계 동기화 오차를 보고한다. 고정된 발생 수와 실제 수신·큐·출력 카운터를 비교해 손실 위치를 구분한다. ROIS 자체의 처리량·지연 실측과 수치 목표는 `TBD`다.
+실험 기록마다 목적, 데이터/토픽과 발행 주기·메시지 크기, 로봇 수, git revision, OS/ROS/RMW/Node.js/컴파일러, CPU/RAM, 실행 시간·워밍업·반복 횟수, 수집 방법과 한계를 남긴다. 단계별 지연은 동일 호스트의 monotonic 계측을 우선한다. 다른 호스트의 시각을 비교할 경우 시계 동기화 오차를 보고한다. 고정된 발생 수와 실제 수신·큐·출력 카운터를 비교해 손실 위치를 구분한다. ROIS 자체의 처리량·지연 실측과 수치 목표는 `TBD`다.
 
 ## 분석·모델 검증
 
