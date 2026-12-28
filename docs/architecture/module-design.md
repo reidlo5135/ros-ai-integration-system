@@ -37,7 +37,7 @@ ament 패키지 `rois` 하나에 `core`와 `runtime` target을 둔다. 밖에서
 | `SubscriptionState` | `runtime` | 구독 ID, 순번, gate, 매칭·QoS 카운터 |
 | `RosMapper` | `runtime` | ROS 메시지에서 필요한 값만 복사하고 문자열 길이를 검사 |
 
-- `core`는 CMake `INTERFACE` target이다. 여기에 rclcpp 헤더를 넣지 않는다.
+- `core`는 CMake `INTERFACE` target이다. 여기에 rclcpp 헤더를 넣지 않는다. rclcpp와 메시지 패키지의 `find_package`는 `runtime/CMakeLists.txt`에만 둔다.
 - `runtime`은 `STATIC`이고 `POSITION_INDEPENDENT_CODE`를 켠다. 애드온 파일 하나에 포함되므로 ROIS 라이브러리 경로를 따로 찾을 필요가 없다. rclcpp는 `PRIVATE`으로 링크하고 공개 헤더에 드러내지 않는다.
 - 첫 큐는 mutex로 구현한다. lock-free 큐는 측정에서 경합이 확인되면 검토한다.
 

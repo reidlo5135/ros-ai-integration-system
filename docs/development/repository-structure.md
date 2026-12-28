@@ -7,8 +7,16 @@
 ```text
 ros-rois/
 ├── AGENTS.md                   AI 협업 및 작업 기록
+├── .clang-format               C++ 포맷. ROS 2 스타일
+├── .prettierrc.json            TypeScript, JSON 포맷
+├── package.json                npm workspaces와 빌드·시험 script
+├── tsconfig.base.json          공통 TypeScript 설정
+├── tools/
+│   ├── with-ros.sh             ROS 환경을 불러온 뒤 명령 실행
+│   └── cmake-with-ros.sh       VS Code가 쓰는 CMake
 ├── packages/
-│   └── native/                 C++ 전용 ament 패키지. 사용자가 구현 중
+│   ├── native/                 ament 패키지 rois. core와 runtime 뼈대
+│   └── sdk/                    @rois/sdk. N-API binding과 TypeScript client 뼈대
 └── docs/
     ├── README.md               문서 인덱스
     ├── 00-project-overview.md
@@ -24,6 +32,8 @@ ros-rois/
 ```
 
 ## v0.1 구현 시작 시 추가할 구조
+
+`examples/`와 `tests/`를 뺀 나머지는 만들어져 있다.
 
 ```text
 package.json                    npm workspaces 루트
@@ -75,4 +85,4 @@ tests/
 | v0.6 | `apps/mcp-server/`, `apps/agent-host/` | MCP 도구와 로컬 모델 세션 |
 | v1.0 이전 | `deploy/`, `tests/benchmark/`, `tests/e2e/` | 실행 사용자와 배포 요구가 정해지면 추가 |
 
-기능을 구현할 때 해당 디렉터리를 만든다. 생성물·로그·DB·bag·모델 데이터는 소스 경로와 분리한다. colcon은 `--base-paths packages/native`로 실행한다. `packages/` 전체를 검색하면 `CMakeLists.txt`가 있는 `packages/sdk`도 빌드 대상으로 잡는다. npm workspaces는 `packages/*`와 `apps/*`를 쓰며, `package.json`이 없는 `packages/native`는 무시한다. 계약 스키마는 `packages/contracts/`에서 버전으로 관리한다. [ADR-011](../decisions/ADR-011-monorepo.md)
+기능을 구현할 때 해당 디렉터리를 만든다. 생성물·로그·DB·bag·모델 데이터는 소스 경로와 분리한다. colcon은 `--base-paths packages/native`로 실행한다. `packages/sdk`에는 `COLCON_IGNORE`를 두어 상위 폴더에서 검색해도 빌드 대상이 되지 않게 한다. npm workspaces는 `packages/*`와 `apps/*`를 쓰며, `package.json`이 없는 `packages/native`는 무시한다. 계약 스키마는 `packages/contracts/`에서 버전으로 관리한다. [ADR-011](../decisions/ADR-011-monorepo.md)

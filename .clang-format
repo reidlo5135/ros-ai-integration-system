@@ -1,0 +1,24 @@
+# ROS 2 C++ style (Google with ROS 2 changes), as the ament_clang_format configuration expresses it.
+---
+Language: Cpp
+BasedOnStyle: Google
+
+AccessModifierOffset: -2
+AlignAfterOpenBracket: AlwaysBreak
+BraceWrapping:
+  AfterClass: true
+  AfterFunction: true
+  AfterNamespace: true
+  AfterStruct: true
+  AfterEnum: true
+BreakBeforeBraces: Custom
+ColumnLimit: 100
+ConstructorInitializerIndentWidth: 0
+ContinuationIndentWidth: 2
+DerivePointerAlignment: false
+PointerAlignment: Middle
+ReflowComments: false
+# Not in the official ament config: without it clang-format folds a short function onto one
+# line, which the ROS 2 style (open brace on its own line) does not allow.
+AllowShortFunctionsOnASingleLine: Empty
+...

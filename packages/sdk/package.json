@@ -1,0 +1,27 @@
+{
+    "name": "@rois/sdk",
+    "version": "0.0.1",
+    "description": "ROIS SDK: N-API binding of the native core and its TypeScript client",
+    "license": "Apache-2.0",
+    "private": true,
+    "type": "commonjs",
+    "exports": {
+        ".": {
+            "types": "./dist/index.d.ts",
+            "default": "./dist/index.js"
+        }
+    },
+    "scripts": {
+        "build:addon": "../../tools/with-ros.sh cmake-js compile",
+        "build": "tsc -p tsconfig.json",
+        "test": "tsc -p test/tsconfig.json && ../../tools/with-ros.sh node --test test/*.test.mts"
+    },
+    "dependencies": {
+        "node-addon-api": "^8.9.2"
+    },
+    "devDependencies": {
+        "@types/node": "^24.19.5",
+        "cmake-js": "^8.0.1",
+        "typescript": "~6.0.3"
+    }
+}

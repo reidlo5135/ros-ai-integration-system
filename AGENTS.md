@@ -132,3 +132,21 @@ ROIS(Robot Observability & Intelligence System)는 기존 ROS 2 로봇 시스템
   - 임시 폴더에서 같은 구조의 colcon 빌드, 폴더별 GoogleTest, 다른 CMake 프로젝트의 `find_package(rois)`, npm workspaces를 확인했다. 사용자 소스의 빌드와 ROIS 구현 시험은 실행하지 않았다.
   - 문서 링크와 앵커, Mermaid 렌더링을 확인했다. `build/`의 CMake 캐시는 옛 경로를 가리키므로 사용자가 다시 configure해야 한다.
   - 다음 작업은 사용자의 실습 1단계다. 패키지 이름을 `rois`로 바꾸고 `core`와 `runtime`으로 나눈다.
+
+- [Claude Code] - 사용자가 다른 프로젝트에서 쓰던 VS Code 설정을 ROIS 경로에 맞춰 옮겼다. `packages/native` 소스는 바꾸지 않았다.
+  - `.vscode/settings.json`과 `.vscode/extensions.json`, 설정이 참조하는 `.clang-format`, `.prettierrc.json`, `.prettierignore`, `tools/cmake-with-ros.sh`를 만들었다. `.vscode/`는 `.gitignore` 대상이라 로컬에만 있다.
+  - clangd의 `--compile-commands-dir`는 뺐다. 경로를 하나만 지정할 수 있어 `packages/native`와 `packages/sdk`를 함께 지원하지 못한다. 빼면 상위 폴더의 `build/`를 자동으로 찾는다.
+  - 임시 폴더에서 ROS 환경 없는 셸의 configure와 빌드, 두 위치의 clangd 분석, clang-format과 Prettier 실행을 확인했다. VS Code 화면에서의 동작은 확인하지 않았다.
+  - 다음 작업은 사용자의 CMake 캐시 삭제와 실습 1단계다. 새 파일은 아직 커밋하지 않았다.
+
+- [Claude Code] - 사용자의 지적에 따라 rclcpp와 nav_msgs의 `find_package` 위치를 최상위에서 `runtime/CMakeLists.txt`로 바꿔 안내했다. 사용자 소스는 바꾸지 않았다.
+  - ROS를 아는 곳을 `runtime`으로 한정하기 위해서다. [실습 가이드](docs/development/v0.1-implementation-guide.md) 1단계와 [모듈 설계](docs/architecture/module-design.md)를 고쳤다.
+  - 임시 폴더에서 이 배치의 colcon 빌드, GoogleTest, `find_package(rois)`가 통과했고, `core`가 rclcpp를 링크하면 configure가 실패하는 것을 확인했다.
+  - 다음 작업은 사용자의 `runtime` include 경로·링크와 export 설정이다.
+
+- [Claude Code] - 사용자 요청으로 실습 1~2단계의 CMake와 초기 세팅을 마쳤다. 구독, 큐, 수명주기 로직은 넣지 않았다.
+  - `packages/native`에 `core`·`runtime` target, export, GoogleTest를, `packages/sdk`에 N-API binding, TypeScript client, Node 시험을 구성했다. 루트 `package.json`, `tsconfig.base.json`, `tools/with-ros.sh`도 추가했다. 함수는 버전과 RMW 이름을 돌려주는 두 개뿐이다.
+  - 비어 있던 `runtime/src/string.cpp`는 `environment.cpp`로 바꿨다. `ament_lint_*` 시험 의존성은 `.clang-format`과 규칙이 겹쳐 `ament_cmake_gtest`로 바꿨다.
+  - 가이드의 오류를 고쳤다. 애드온에는 `-Wl,--no-undefined`를 쓸 수 없다. `napi_*` 심볼을 Node가 실행 중에 제공하기 때문이다.
+  - ROS 환경이 없는 셸에서 `build:sdk`, `test:native`(2개), `test:sdk`(3개)가 통과했고 `test:sdk`는 Fast DDS로도 통과했다. 공개 심볼은 Node-API 진입점 2개다. T01~T06은 아직 없다.
+  - 다음 작업은 사용자의 3단계 `Runtime` 수명주기 구현이다. 소스와 설정은 아직 커밋하지 않았다.

@@ -1,0 +1,10 @@
+node_modules/
+dist/
+build/
+*.tsbuildinfo
+package-lock.json
+
+# Docs are prose with hand-aligned Korean tables.
+*.md
+
+.clang-format
