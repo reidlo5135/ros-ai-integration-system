@@ -3,3 +3,8 @@ export * from "./models.js";
 export * from "./features.js";
 export * from "./rest.js";
 export * from "./live.js";
+export * from "./geometry.js";
+export * from "./replay.js";
+export * from "./assets.js";
+export * from "./urdf-tf.js";
+export * from "./ai-http.js";

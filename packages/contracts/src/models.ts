@@ -105,6 +105,7 @@ export const JobSchema = z.strictObject({
     exitCode: z.int().nullable(),
     lastError: LabelSchema.nullable(),
     inputRef: ResourceIdSchema.nullable(),
+    outputAssetId: ResourceIdSchema.nullable().optional(),
 });
 
 export const RecordingStateSchema = z.enum(["RECORDING", "FINALIZING", "READY", "FAILED"]);
