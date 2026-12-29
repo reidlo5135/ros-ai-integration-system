@@ -4,10 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "rais-ai"
-version = "0.3.0"
-description = "RAIS internal URDF/TF diagnostics and CAD conversion service"
+version = "0.4.0"
+description = "RAIS internal diagnostics of URDF/TF, SLAM maps and Nav2 aborts, and CAD conversion"
 requires-python = ">=3.11"
-dependencies = []
+dependencies = ["numpy>=1.26"]
 
 [project.optional-dependencies]
 cad = ["cadquery-ocp-novtk==7.9.3.1.1"]
@@ -20,7 +20,7 @@ rais-ai = "rais_ai.__main__:main"
 include = ["rais_ai*"]
 
 [tool.setuptools.package-data]
-rais_ai = ["openapi.json"]
+rais_ai = ["openapi.json", "diagnostics/*.json"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

@@ -105,6 +105,80 @@
           }
         }
       }
+    },
+    "/v1/slam-map/analyze": {
+      "post": {
+        "operationId": "analyzeSlamMap",
+        "responses": {
+          "200": {
+            "description": "Successful result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/analyzeSlamMapResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Structured API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/analyzeSlamMapInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/abort/analyze": {
+      "post": {
+        "operationId": "analyzeAbort",
+        "responses": {
+          "200": {
+            "description": "Successful result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/analyzeAbortResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Structured API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/analyzeAbortInput"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -161,7 +235,9 @@
               "type": "string",
               "enum": [
                 "step-to-gltf",
-                "urdf-tf"
+                "urdf-tf",
+                "slam-map",
+                "abort"
               ]
             }
           },
@@ -697,6 +773,1602 @@
           "urdfXml"
         ],
         "additionalProperties": false
+      },
+      "analyzeSlamMapResult": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "OK",
+              "DEFECTS_FOUND",
+              "NO_DATA"
+            ]
+          },
+          "summary": {
+            "type": "string",
+            "minLength": 1
+          },
+          "checks": {
+            "minItems": 4,
+            "maxItems": 4,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "DRIFT",
+                    "GHOST_OBSTACLE",
+                    "DOUBLE_WALL",
+                    "CORRIDOR_SKEW"
+                  ]
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "CHECKED",
+                    "NO_DATA"
+                  ]
+                },
+                "reason": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "kind",
+                "state",
+                "reason"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "defects": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "DRIFT",
+                    "GHOST_OBSTACLE",
+                    "DOUBLE_WALL",
+                    "CORRIDOR_SKEW"
+                  ]
+                },
+                "severity": {
+                  "type": "string",
+                  "enum": [
+                    "INFO",
+                    "WARNING",
+                    "ERROR",
+                    "CRITICAL"
+                  ]
+                },
+                "confidence": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "region": {
+                  "type": "object",
+                  "properties": {
+                    "boundingBox": {
+                      "type": "object",
+                      "properties": {
+                        "minX": {
+                          "type": "number"
+                        },
+                        "minY": {
+                          "type": "number"
+                        },
+                        "maxX": {
+                          "type": "number"
+                        },
+                        "maxY": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "minX",
+                        "minY",
+                        "maxX",
+                        "maxY"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "polygon": {
+                      "minItems": 3,
+                      "maxItems": 64,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "x": {
+                            "type": "number"
+                          },
+                          "y": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "x",
+                          "y"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "boundingBox",
+                    "polygon"
+                  ],
+                  "additionalProperties": false
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "evidence": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "$ref": "#/components/schemas/analyzeSlamMapResult/$defs/__schema0"
+                  }
+                },
+                "suggestion": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "kind",
+                "severity",
+                "confidence",
+                "region",
+                "message",
+                "evidence",
+                "suggestion"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "parameterPatches": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "node": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "parameter": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "currentValue": {
+                  "$ref": "#/components/schemas/analyzeSlamMapResult/$defs/__schema1"
+                },
+                "basis": {
+                  "type": "string",
+                  "enum": [
+                    "SNAPSHOT",
+                    "UPSTREAM_DEFAULT"
+                  ]
+                },
+                "recommendedValue": {
+                  "$ref": "#/components/schemas/analyzeSlamMapResult/$defs/__schema2"
+                },
+                "unit": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "reason": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "node",
+                "parameter",
+                "currentValue",
+                "basis",
+                "recommendedValue",
+                "unit",
+                "reason"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "scanMatch": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "scanCount": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "beamCount": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "residualP50M": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "residualP95M": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "inlierRatio": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  }
+                },
+                "required": [
+                  "scanCount",
+                  "beamCount",
+                  "residualP50M",
+                  "residualP95M",
+                  "inlierRatio"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "engineVersion": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "status",
+          "summary",
+          "checks",
+          "defects",
+          "parameterPatches",
+          "scanMatch",
+          "missing",
+          "engineVersion"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "__schema0": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/analyzeSlamMapResult/$defs/__schema0"
+                }
+              },
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/analyzeSlamMapResult/$defs/__schema0"
+                }
+              }
+            ]
+          },
+          "__schema1": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/analyzeSlamMapResult/$defs/__schema1"
+                }
+              },
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/analyzeSlamMapResult/$defs/__schema1"
+                }
+              }
+            ]
+          },
+          "__schema2": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/analyzeSlamMapResult/$defs/__schema2"
+                }
+              },
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/analyzeSlamMapResult/$defs/__schema2"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "analyzeSlamMapInput": {
+        "type": "object",
+        "properties": {
+          "map": {
+            "type": "object",
+            "properties": {
+              "resolutionM": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "origin": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "number"
+                  },
+                  "y": {
+                    "type": "number"
+                  },
+                  "yaw": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "x",
+                  "y",
+                  "yaw"
+                ],
+                "additionalProperties": false
+              },
+              "negate": {
+                "type": "boolean"
+              },
+              "occupiedThreshold": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "freeThreshold": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "imageZlibBase64": {
+                "type": "string",
+                "minLength": 1,
+                "format": "base64",
+                "contentEncoding": "base64",
+                "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$"
+              }
+            },
+            "required": [
+              "resolutionM",
+              "origin",
+              "negate",
+              "occupiedThreshold",
+              "freeThreshold",
+              "imageZlibBase64"
+            ],
+            "additionalProperties": false
+          },
+          "scans": {
+            "maxItems": 500,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "recordedAtS": {
+                  "type": "number"
+                },
+                "sensor": {
+                  "type": "object",
+                  "properties": {
+                    "x": {
+                      "type": "number"
+                    },
+                    "y": {
+                      "type": "number"
+                    },
+                    "yaw": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "x",
+                    "y",
+                    "yaw"
+                  ],
+                  "additionalProperties": false
+                },
+                "angleMinRad": {
+                  "type": "number"
+                },
+                "angleIncrementRad": {
+                  "type": "number"
+                },
+                "rangesM": {
+                  "minItems": 1,
+                  "maxItems": 1000,
+                  "type": "array",
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "recordedAtS",
+                "sensor",
+                "angleMinRad",
+                "angleIncrementRad",
+                "rangesM"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "parameters": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "nodeName": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "values": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "$ref": "#/components/schemas/analyzeSlamMapInput/$defs/__schema0"
+                  }
+                }
+              },
+              "required": [
+                "nodeName",
+                "values"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "map",
+          "scans",
+          "missing",
+          "parameters"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "__schema0": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/analyzeSlamMapInput/$defs/__schema0"
+                }
+              },
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/analyzeSlamMapInput/$defs/__schema0"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "analyzeAbortResult": {
+        "type": "object",
+        "properties": {
+          "analysis": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "CLASSIFIED",
+                  "INCONCLUSIVE",
+                  "NO_DATA"
+                ]
+              },
+              "rootCause": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "LOCALIZATION_DRIFT",
+                      "COSTMAP_INFLATION",
+                      "PLANNER_OSCILLATION",
+                      "KINEMATICS_LIMIT",
+                      "SENSOR_TF_FAULT"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "confidence": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "summary": {
+                "type": "string",
+                "minLength": 1
+              },
+              "candidates": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "cause": {
+                      "type": "string",
+                      "enum": [
+                        "LOCALIZATION_DRIFT",
+                        "COSTMAP_INFLATION",
+                        "PLANNER_OSCILLATION",
+                        "KINEMATICS_LIMIT",
+                        "SENSOR_TF_FAULT"
+                      ]
+                    },
+                    "score": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    }
+                  },
+                  "required": [
+                    "cause",
+                    "score"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "ruleCause": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "LOCALIZATION_DRIFT",
+                      "COSTMAP_INFLATION",
+                      "PLANNER_OSCILLATION",
+                      "KINEMATICS_LIMIT",
+                      "SENSOR_TF_FAULT"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "modelCause": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "LOCALIZATION_DRIFT",
+                      "COSTMAP_INFLATION",
+                      "PLANNER_OSCILLATION",
+                      "KINEMATICS_LIMIT",
+                      "SENSOR_TF_FAULT"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "evidence": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "feature": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+                    },
+                    "value": {
+                      "type": "number"
+                    },
+                    "unit": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "threshold": {
+                      "type": "number"
+                    },
+                    "exceeded": {
+                      "type": "boolean"
+                    },
+                    "supports": {
+                      "type": "string",
+                      "enum": [
+                        "LOCALIZATION_DRIFT",
+                        "COSTMAP_INFLATION",
+                        "PLANNER_OSCILLATION",
+                        "KINEMATICS_LIMIT",
+                        "SENSOR_TF_FAULT"
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "feature",
+                    "value",
+                    "unit",
+                    "threshold",
+                    "exceeded",
+                    "supports",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "parameterPatches": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "node": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "parameter": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "currentValue": {
+                      "$ref": "#/components/schemas/analyzeAbortResult/$defs/__schema0"
+                    },
+                    "basis": {
+                      "type": "string",
+                      "enum": [
+                        "SNAPSHOT",
+                        "UPSTREAM_DEFAULT"
+                      ]
+                    },
+                    "recommendedValue": {
+                      "$ref": "#/components/schemas/analyzeAbortResult/$defs/__schema1"
+                    },
+                    "unit": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "reason": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "node",
+                    "parameter",
+                    "currentValue",
+                    "basis",
+                    "recommendedValue",
+                    "unit",
+                    "reason"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "location": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "x": {
+                        "type": "number"
+                      },
+                      "y": {
+                        "type": "number"
+                      },
+                      "yaw": {
+                        "type": "number"
+                      },
+                      "frameId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "uncertaintyM": {
+                        "type": "number",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "x",
+                      "y",
+                      "yaw",
+                      "frameId",
+                      "uncertaintyM"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "missing": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "sampleCounts": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+                },
+                "additionalProperties": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "featureSchemaVersion": {
+                "type": "string",
+                "minLength": 1
+              },
+              "ruleVersion": {
+                "type": "string",
+                "minLength": 1
+              },
+              "modelVersion": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "status",
+              "rootCause",
+              "confidence",
+              "summary",
+              "candidates",
+              "ruleCause",
+              "modelCause",
+              "evidence",
+              "parameterPatches",
+              "location",
+              "missing",
+              "sampleCounts",
+              "featureSchemaVersion",
+              "ruleVersion",
+              "modelVersion"
+            ],
+            "additionalProperties": false
+          },
+          "riskZones": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "center": {
+                      "type": "object",
+                      "properties": {
+                        "x": {
+                          "type": "number"
+                        },
+                        "y": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "x",
+                        "y"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "radiusM": {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    "riskScore": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    },
+                    "abortCount": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "dominantCause": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "LOCALIZATION_DRIFT",
+                            "COSTMAP_INFLATION",
+                            "PLANNER_OSCILLATION",
+                            "KINEMATICS_LIMIT",
+                            "SENSOR_TF_FAULT"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "causes": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "cause": {
+                            "type": "string",
+                            "enum": [
+                              "LOCALIZATION_DRIFT",
+                              "COSTMAP_INFLATION",
+                              "PLANNER_OSCILLATION",
+                              "KINEMATICS_LIMIT",
+                              "SENSOR_TF_FAULT"
+                            ]
+                          },
+                          "count": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "cause",
+                          "count"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "reportIds": {
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+                      }
+                    }
+                  },
+                  "required": [
+                    "center",
+                    "radiusM",
+                    "riskScore",
+                    "abortCount",
+                    "dominantCause",
+                    "causes",
+                    "reportIds"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "analysis",
+          "riskZones"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "__schema0": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/analyzeAbortResult/$defs/__schema0"
+                }
+              },
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/analyzeAbortResult/$defs/__schema0"
+                }
+              }
+            ]
+          },
+          "__schema1": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/analyzeAbortResult/$defs/__schema1"
+                }
+              },
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/analyzeAbortResult/$defs/__schema1"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "analyzeAbortInput": {
+        "type": "object",
+        "properties": {
+          "reportId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+          },
+          "window": {
+            "type": "object",
+            "properties": {
+              "fromS": {
+                "type": "number"
+              },
+              "toS": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "fromS",
+              "toS"
+            ],
+            "additionalProperties": false
+          },
+          "streams": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "odometry",
+                    "scan",
+                    "tf",
+                    "costmap",
+                    "command"
+                  ]
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "sampleCount": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "maxGapS": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "typicalGapS": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "kind",
+                "name",
+                "sampleCount",
+                "maxGapS",
+                "typicalGapS"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "odometry": {
+            "maxItems": 2000,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                },
+                "yaw": {
+                  "type": "number"
+                },
+                "offsetS": {
+                  "type": "number"
+                },
+                "linearMps": {
+                  "type": "number"
+                },
+                "angularRps": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "x",
+                "y",
+                "yaw",
+                "offsetS",
+                "linearMps",
+                "angularRps"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "command": {
+            "maxItems": 2000,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "offsetS": {
+                  "type": "number"
+                },
+                "linearMps": {
+                  "type": "number"
+                },
+                "angularRps": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "offsetS",
+                "linearMps",
+                "angularRps"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "localization": {
+            "maxItems": 2000,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                },
+                "yaw": {
+                  "type": "number"
+                },
+                "offsetS": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "x",
+                "y",
+                "yaw",
+                "offsetS"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "scans": {
+            "maxItems": 2000,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "offsetS": {
+                  "type": "number"
+                },
+                "validRatio": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "nearestM": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "offsetS",
+                "validRatio",
+                "nearestM"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "costmap": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "offsetS": {
+                    "type": "number"
+                  },
+                  "resolutionM": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "origin": {
+                    "type": "object",
+                    "properties": {
+                      "x": {
+                        "type": "number"
+                      },
+                      "y": {
+                        "type": "number"
+                      },
+                      "yaw": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "x",
+                      "y",
+                      "yaw"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "robot": {
+                    "type": "object",
+                    "properties": {
+                      "x": {
+                        "type": "number"
+                      },
+                      "y": {
+                        "type": "number"
+                      },
+                      "yaw": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "x",
+                      "y",
+                      "yaw"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "width": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 160
+                  },
+                  "height": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 160
+                  },
+                  "cells": {
+                    "maxItems": 25600,
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": -1,
+                      "maximum": 100
+                    }
+                  }
+                },
+                "required": [
+                  "offsetS",
+                  "resolutionM",
+                  "origin",
+                  "robot",
+                  "width",
+                  "height",
+                  "cells"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "parameters": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "nodeName": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "values": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "$ref": "#/components/schemas/analyzeAbortInput/$defs/__schema0"
+                  }
+                }
+              },
+              "required": [
+                "nodeName",
+                "values"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "kinematicsProfile": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "diff_drive",
+                  "ackermann",
+                  "omnidirectional",
+                  "mecanum",
+                  "swerve",
+                  "rail_guided",
+                  "mixed"
+                ]
+              },
+              "parameters": {
+                "type": "array",
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+                        },
+                        "type": {
+                          "type": "string",
+                          "const": "number"
+                        },
+                        "unit": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "min": {
+                          "type": "number"
+                        },
+                        "max": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "type"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+                        },
+                        "type": {
+                          "type": "string",
+                          "const": "boolean"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "type"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+                        },
+                        "type": {
+                          "type": "string",
+                          "const": "string"
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "type"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            },
+            "required": [
+              "kind",
+              "parameters"
+            ],
+            "additionalProperties": false
+          },
+          "history": {
+            "maxItems": 2000,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                },
+                "reportId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"
+                },
+                "rootCause": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "LOCALIZATION_DRIFT",
+                        "COSTMAP_INFLATION",
+                        "PLANNER_OSCILLATION",
+                        "KINEMATICS_LIMIT",
+                        "SENSOR_TF_FAULT"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "uncertaintyM": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "x",
+                "y",
+                "reportId",
+                "rootCause",
+                "uncertaintyM"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "reportId",
+          "window",
+          "streams",
+          "odometry",
+          "command",
+          "localization",
+          "scans",
+          "costmap",
+          "missing",
+          "parameters",
+          "history"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "__schema0": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/analyzeAbortInput/$defs/__schema0"
+                }
+              },
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/analyzeAbortInput/$defs/__schema0"
+                }
+              }
+            ]
+          }
+        }
       }
     }
   }

@@ -7,6 +7,8 @@ from uuid import uuid4
 
 from .cad import CadBackend
 from .contracts import ApiError, cad_request, require, urdf_request
+from .diagnostics import abort, slam_map
+from .diagnostics.requests import abort_request, slam_map_request
 from .urdf_tf import validate
 
 MAX_JSON_BYTES = 8 * 1024 * 1024
@@ -65,7 +67,12 @@ class Handler(BaseHTTPRequestHandler):
                 payload = {
                     "schemaVersion": 1,
                     "status": "OK" if cad.available else "DEGRADED",
-                    "capabilities": ["urdf-tf", "step-to-gltf"] if cad.available else ["urdf-tf"],
+                    "capabilities": [
+                        "urdf-tf",
+                        "slam-map",
+                        "abort",
+                        *(["step-to-gltf"] if cad.available else []),
+                    ],
                     "cadBackend": cad.status(),
                 }
             elif self.command == "GET" and self.path == "/openapi.json":
@@ -76,6 +83,10 @@ class Handler(BaseHTTPRequestHandler):
                 payload = validate(urdf_request(self._body()))
             elif self.command == "POST" and self.path == "/v1/cad/step-to-gltf":
                 payload = self.server.cad.convert(*cad_request(self._body()))
+            elif self.command == "POST" and self.path == "/v1/slam-map/analyze":
+                payload = slam_map.analyze(slam_map_request(self._body()))
+            elif self.command == "POST" and self.path == "/v1/abort/analyze":
+                payload = abort.analyze(abort_request(self._body()))
             else:
                 raise ApiError("NOT_FOUND", "No such route", 404)
             content = json.dumps(payload, ensure_ascii=True, allow_nan=False).encode("utf-8")
