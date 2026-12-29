@@ -7,6 +7,7 @@ import {
     AiStepToGltfResponseSchema,
     AiUrdfTfRequestSchema,
     AssetKindSchema,
+    DIAGNOSTICS_REST_ROUTES,
     REPLAY_WS_PATH,
     REST_API_PREFIX,
     REST_ROUTES,
@@ -265,8 +266,9 @@ test("keeps the v0.2 server route registry stable while Studio adds all its endp
     const baseline = Object.keys(REST_ROUTES);
     assert.equal(baseline.length, 19);
     for (const name of baseline) assert.equal(STUDIO_REST_ROUTES[name], REST_ROUTES[name]);
+    const added = Object.keys(STUDIO_REST_ROUTES).filter((name) => !baseline.includes(name));
     assert.deepEqual(
-        Object.keys(STUDIO_REST_ROUTES).filter((name) => !baseline.includes(name)),
+        added.filter((name) => !(name in DIAGNOSTICS_REST_ROUTES)),
         Object.keys(fixtures),
     );
 });
@@ -489,13 +491,15 @@ test("round-trips Python health, CAD and URDF/TF HTTP contracts", () => {
             health: "/health",
             stepToGltf: "/v1/cad/step-to-gltf",
             validateUrdfTf: "/v1/urdf-tf/validate",
+            analyzeSlamMap: "/v1/slam-map/analyze",
+            analyzeAbort: "/v1/abort/analyze",
         },
     );
     roundTrip(AI_HTTP_ROUTES.health.request, {});
     roundTrip(AI_HTTP_ROUTES.health.response, {
         schemaVersion: 1,
         status: "OK",
-        capabilities: ["step-to-gltf", "urdf-tf"],
+        capabilities: ["step-to-gltf", "urdf-tf", "slam-map", "abort"],
         cadBackend: { state: "AVAILABLE", name: "OCP" },
     });
     roundTrip(AI_HTTP_ROUTES.health.response, {

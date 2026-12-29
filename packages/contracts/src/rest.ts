@@ -7,6 +7,16 @@ import {
     ConvertGltfBodySchema,
 } from "./assets.js";
 import { LabelSchema, ResourceIdSchema, TimeRangeSchema, UnixNsSchema } from "./common.js";
+import {
+    AbortCauseSchema,
+    AbortReportSchema,
+    AbortStatusSchema,
+    AnalyzeAbortBodySchema,
+    AnalyzeSlamMapBodySchema,
+    RiskZoneSchema,
+    SlamMapReportSchema,
+    SlamMapStatusSchema,
+} from "./diagnostics.js";
 import { FeatureDomainSchema, FeatureManifestSchema } from "./features.js";
 import {
     AbortBlackboxBundleSchema,
@@ -18,6 +28,7 @@ import {
     RecordingSchema,
     RecordingStateSchema,
     RobotSchema,
+    SessionDetailSchema,
     SessionSchema,
     SessionStateSchema,
 } from "./models.js";
@@ -181,7 +192,7 @@ export const REST_ROUTES = {
         path: "/sessions/{sessionId}",
         status: 200,
         request: z.strictObject({ params: sessionParams }),
-        response: SessionSchema,
+        response: SessionDetailSchema,
     },
     createSession: {
         method: "POST",
@@ -304,6 +315,78 @@ export const REST_ROUTES = {
     },
 } as const;
 
+const reportParams = z.strictObject({ reportId: ResourceIdSchema });
+
+export const DIAGNOSTICS_REST_ROUTES = {
+    analyzeSlamMap: {
+        method: "POST",
+        path: "/diagnostics/slam-map/analyze",
+        status: 201,
+        request: z.strictObject({ body: AnalyzeSlamMapBodySchema }),
+        response: SlamMapReportSchema,
+    },
+    listSlamMapReports: {
+        method: "GET",
+        path: "/diagnostics/slam-map",
+        status: 200,
+        request: z.strictObject({
+            query: CursorQuerySchema.extend({
+                mapAssetId: ResourceIdSchema.optional(),
+                sessionId: ResourceIdSchema.optional(),
+                status: SlamMapStatusSchema.optional(),
+            }),
+        }),
+        response: cursorPageSchema(SlamMapReportSchema),
+    },
+    getSlamMapReport: {
+        method: "GET",
+        path: "/diagnostics/slam-map/{reportId}",
+        status: 200,
+        request: z.strictObject({ params: reportParams }),
+        response: SlamMapReportSchema,
+    },
+    analyzeAbort: {
+        method: "POST",
+        path: "/diagnostics/abort/analyze",
+        status: 201,
+        request: z.strictObject({ body: AnalyzeAbortBodySchema }),
+        response: AbortReportSchema,
+    },
+    listAbortReports: {
+        method: "GET",
+        path: "/diagnostics/abort",
+        status: 200,
+        request: z.strictObject({
+            query: CursorQuerySchema.extend({
+                sessionId: ResourceIdSchema.optional(),
+                bundleId: ResourceIdSchema.optional(),
+                rootCause: AbortCauseSchema.optional(),
+                status: AbortStatusSchema.optional(),
+            }),
+        }),
+        response: cursorPageSchema(AbortReportSchema),
+    },
+    getAbortReport: {
+        method: "GET",
+        path: "/diagnostics/abort/{reportId}",
+        status: 200,
+        request: z.strictObject({ params: reportParams }),
+        response: AbortReportSchema,
+    },
+    listRiskZones: {
+        method: "GET",
+        path: "/diagnostics/risk-zones",
+        status: 200,
+        request: z.strictObject({
+            query: CursorQuerySchema.extend({
+                robotId: ResourceIdSchema.optional(),
+                dominantCause: AbortCauseSchema.optional(),
+            }),
+        }),
+        response: cursorPageSchema(RiskZoneSchema),
+    },
+} as const;
+
 // The v0.3 server can switch to this registry when it implements the Studio endpoints.
 export const STUDIO_REST_ROUTES = {
     ...REST_ROUTES,
@@ -418,9 +501,10 @@ export const STUDIO_REST_ROUTES = {
         method: "GET",
         path: "/diagnostics/urdf-tf/{reportId}",
         status: 200,
-        request: z.strictObject({ params: z.strictObject({ reportId: ResourceIdSchema }) }),
+        request: z.strictObject({ params: reportParams }),
         response: UrdfTfReportSchema,
     },
+    ...DIAGNOSTICS_REST_ROUTES,
 } as const;
 
 export type RestRoute = keyof typeof REST_ROUTES;

@@ -108,6 +108,11 @@ export const JobSchema = z.strictObject({
     outputAssetId: ResourceIdSchema.nullable().optional(),
 });
 
+/** One session on its own also tells what it reads and records. */
+export const SessionDetailSchema = SessionSchema.extend({
+    topics: z.array(TopicRegistrySchema.omit({ sessionId: true })),
+});
+
 export const RecordingStateSchema = z.enum(["RECORDING", "FINALIZING", "READY", "FAILED"]);
 
 export const RecordingSchema = z.strictObject({
@@ -175,6 +180,7 @@ export const AbortBlackboxBundleSchema = z
 
 export type Robot = z.infer<typeof RobotSchema>;
 export type Session = z.infer<typeof SessionSchema>;
+export type SessionDetail = z.infer<typeof SessionDetailSchema>;
 export type TopicRegistry = z.infer<typeof TopicRegistrySchema>;
 export type MetricObservation = z.infer<typeof MetricObservationSchema>;
 export type MetricSample = z.infer<typeof MetricSampleSchema>;

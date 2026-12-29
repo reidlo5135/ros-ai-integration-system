@@ -54,6 +54,7 @@ const topic = {
     qos,
     unit: null,
 };
+const { sessionId: _sessionId, ...sessionTopic } = topic;
 const observation = {
     topicId: topic.id,
     metric: "linear-x",
@@ -307,7 +308,7 @@ const fixtures = {
         },
     ],
     listSessions: [{ query: { ...coverage, robotId: robot.id } }, page(session)],
-    getSession: [{ params }, session],
+    getSession: [{ params }, { ...session, topics: [sessionTopic] }],
     createSession: [
         { body: { robotId: robot.id }, headers: { "idempotency-key": "client-1" } },
         session,

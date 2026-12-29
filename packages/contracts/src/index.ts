@@ -7,4 +7,5 @@ export * from "./geometry.js";
 export * from "./replay.js";
 export * from "./assets.js";
 export * from "./urdf-tf.js";
+export * from "./diagnostics.js";
 export * from "./ai-http.js";
