@@ -27,7 +27,7 @@ flowchart TB
 
 ## C++: `packages/native`
 
-ament 패키지 `rais` 하나에 `core`와 `runtime` target을 둔다. 밖에서는 `rais::core`, `rais::runtime`으로 링크한다.
+ament 패키지 `rais` 하나에 `core`, `runtime`, `analytics`(v0.4) target을 둔다. 밖에서는 `rais::core`처럼 `rais::`를 붙여 링크한다.
 
 | 구성 요소 | target | 책임 |
 | --- | --- | --- |
@@ -36,9 +36,12 @@ ament 패키지 `rais` 하나에 `core`와 `runtime` target을 둔다. 밖에서
 | `Runtime` | `runtime` | 상태 전이, Context·Node·Executor와 스레드, 시작·종료 순서 |
 | `SubscriptionState` | `runtime` | 구독 ID, 순번, gate, 매칭·QoS 카운터 |
 | `RosMapper` | `runtime` | ROS 메시지에서 필요한 값만 복사하고 문자열 길이를 검사 |
+| `GridMap` | `analytics` | 점유 격자에서 가장 가까운 장애물까지의 거리와 ray casting |
+| `LocalizationTrust` 계산 | `analytics` | 스캔과 지도의 잔차, 주변의 더 나은 pose, pose 점프로 점수·레벨·근거 태그 계산 |
 
 - `core`는 CMake `INTERFACE` target이다. 여기에 rclcpp 헤더를 넣지 않는다. rclcpp와 메시지 패키지의 `find_package`는 `runtime/CMakeLists.txt`에만 둔다.
 - `runtime`은 `STATIC`과 `POSITION_INDEPENDENT_CODE`로 빌드해 `rais.node`에 포함한다. rclcpp는 `PRIVATE`으로 링크하고 공개 헤더는 자체 값 타입을 사용한다.
+- `analytics`는 `core`와 Eigen만 쓰며 ROS를 모른다. `Runtime`이 스캔·지도·TF를 구독하지 않으므로 아직 실시간 경로에 연결돼 있지 않다.
 - 첫 큐는 mutex로 구현한다. lock-free 큐는 측정에서 경합이 확인되면 검토한다.
 
 ## N-API와 TypeScript: `packages/sdk`
@@ -67,6 +70,7 @@ binding은 변환, 스레드 전달, 오류 변환만 맡는다. 재시도, 채�
 | `feature-registry` | 매니페스트 검증과 조회, 세션의 Odometry 지표 매핑에 Feature 제공 | `@rais/contracts` |
 | `ops` | Writer batch·이벤트 루프 계측과 제어된 Abort 트리거 | `storage`, `session`, `streaming`, `blackbox` |
 | `replay` (v0.3) | replay 프로세스, seek와 재생 속도 | `job`, `recording` |
+| `diagnostics` (v0.4) | SLAM 지도와 Abort 원인 분석 요청의 직렬 큐, 리포트와 위험 구역 저장 | `ai-bridge`, `replay`, `blackbox`, `storage` |
 | `job` | 자식 프로세스 시작·취소, 종료 코드와 진행률 | `storage` |
 | `dataset`, `model` (v0.5) | 데이터셋·학습·모델 버전 | `job`, `storage` |
 | `storage` | Node 내장 `node:sqlite`의 `DatabaseSync`, WAL, 번호 있는 마이그레이션, 세션·토픽 복합 FK, 단일 Writer | `node:sqlite` |

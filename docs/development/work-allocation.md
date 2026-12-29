@@ -125,6 +125,36 @@ v0.3(Studio SCADA + 3D Digital Twin + 읽기 전용 Replay + STEP→glTF + URDF/
 
 ---
 
+## 2.8. v0.5 상세 작업 배치 — ML / DL / RL Workbench (위험 예측 · 파라미터 추천 · Sim-only RL)
+
+v0.4(DX-1 안전 수정 및 `main` 병합 완료 후)에 이어 **R13(UC-2 재발 위험 접근 사전 예측, UC-3 Kinematics별 ROS 2 파라미터 학습·추천, UC-7 DL 맵 결함 검출 & 격리 Sim-only RL, ADR-009 학습/추론 분리·Model Registry)**을 구축한다.
+
+### 핵심 안전·설계 원칙 ([ADR-009](../decisions/ADR-009-training-inference.md), [ADR-012](../decisions/ADR-012-observer-first.md), [ADR-014](../decisions/ADR-014-rais-rebrand-and-ai-architecture.md))
+- **학습·추론 완전 격리**: 오프라인 학습과 Sim-only RL은 `apps/server` `job` 모듈이 별도 프로세스로 실행한다. 실시간 수집·SQLite·WS 이벤트 루프를 막지 않는다.
+- **자동 활성화 금지**: 모든 모델은 고정 버전 Dataset Manifest(세션/시간 순 holdout split, seed, feature schema)로 평가한 뒤 `STAGING`으로 등록하며, 사용자가 명시적으로 승격(`ACTIVE`)할 때만 온라인 추론에 사용한다.
+- **실로봇 무제어 · Sim-only RL 격리**: 접근 사전 경보와 파라미터 추천은 제안/YAML Diff까지만 제공한다. RL 폐루프는 격리된 시뮬레이션 환경에서만 실행하며 운영 ROS Domain 접근을 원천 차단한다.
+
+### 작업 분할
+- **Track A (Main Dev · Claude Code — 계약·AI ML/DL/RL 엔진·서버·Studio Workbench 수직 관통)**:
+  1. **`@rais/contracts` v0.5 확장** (`reidlo5135/v0.5-ml-workbench` 브랜치):
+     - Abort 사람 확정 정답 라벨 API (`POST /api/v1/diagnostics/abort/{reportId}/label`), 위험 구역 `mapAssetId` 스코프 분리(v0.4 PL 리뷰 반영)
+     - Dataset Manifest, Training Job(`abort-classifier`, `risk-predictor`, `param-recommender`, `slam-dl`, `sim-rl`), Model Registry(`GET/POST /api/v1/models`, `POST /api/v1/models/{id}/activate`) 계약
+     - **UC-2 접근 임박 사전 예측 API & WS 이벤트**: `POST /api/v1/inference/risk-approach`, WS `risk.approaching`(lookahead 거리/시간, 위험 점수, 선제적 보정 제안)
+     - **UC-3 Kinematics별 파라미터 추천 API**: `POST /api/v1/recommendations/parameters` (입력: `kinematicsKind`, 차량 제원, 대상 패키지 `nav2|amcl|slam_toolbox|ekf`, 선택 세션/진단 이력 → 출력: YAML Diff, 근거 KPI, 모델 버전)
+  2. **Python ML/DL/RL 엔진 (`services/ai/rais_ai/ml/`, `dl/`, `rl/`, `registry/`)**:
+     - v0.4 잔여 진단 개선(**DX-2** 잡음 적응 임계값, **DX-3** `find_skew` 미터 기반 폭 판정, **DX-4** `last_motion` 연속 이동·복구 이전 구간 처리)
+     - **Dataset Manifest & Model Registry**: 시간/세션 순 holdout split, seed/schema 버전 고정, 스키마 불일치 추론 차단
+     - **UC-2 위험 접근 사전 예측**: `mapAssetId`별 위험 구역 + 주행 상태(위치·속도·yaw·lookahead) 기반 온라인 추론 및 사전 경보 생성
+     - **UC-3 Kinematics별 파라미터 학습·추천**: `diff_drive`, `ackermann`, `omni_mecanum`, `swerve` 제원·주행 KPI 기반 ML 학습·추천 및 YAML Diff 생성
+     - **UC-7 DL 맵 결함 검출 & Sim-only RL**: 2D Occupancy Grid 패치 DL 분류/검출기(PyTorch 가용 시 PyTorch, 미설치 시 NumPy 기반 경량 신경망 + 선택 의존성 명확 분리) + 격리 시뮬레이션 전용 RL 파라미터 튜닝 루프(실로봇 ROS Domain 무접촉 검증)
+  3. **NestJS & RAIS Studio (`apps/server`, `apps/web`)**:
+     - `apps/server`: SQLite 마이그레이션 4번(라벨·데이터셋·모델 레지스트리·위험 구역 `mapAssetId`), 별도 프로세스 학습 잡 실행·취소·상태 관리, 온라인 추론·파라미터 추천 API
+     - `apps/web`: **ML Workbench 탭**(데이터셋/학습 잡/모델 평가 지표·수동 승격, Kinematics별 파라미터 추천 YAML Diff) + **Live/Replay 위험 구역 접근 임박 실시간 경보 배너 & 3D Lookahead 오버레이**
+- **Track B (Sub Dev · Codex 한도 복구 시, 또는 Claude Code 검증 패스)**:
+  - `tests/integration/v0.5/`: 고정 seed 재현성, holdout 누수 0 검증, 스키마 불일치 추론 거부, 학습 중 실시간 수집(200Hz) 리소스 경합·드롭 0 측정, 위험 구역 재접근 사전 경보 E2E, Sim-only RL의 ROS Domain 무접촉 검증, R13 및 OI-09 갱신
+
+---
+
 ## 3. 중장기 마일스톤별 작업 배치 (v0.2 ~ v1.0)
 
 | 버전 | 목표 (유스케이스) | Main Dev (Claude Code) | Sub Dev (Codex) |

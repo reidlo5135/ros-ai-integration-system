@@ -84,7 +84,7 @@ examples/
 | **v0.2** | `apps/server/`, `packages/contracts/`, `packages/features/` | NestJS 서버(Nav2 Abort 블랙박스·Feature 레지스트리 포함), API/WS/Feature 공유 계약, 기본 Feature 계약 |
 | **v0.2+** | `ros/` | 필요한 시점에만 bringup, 커스텀 메시지, 독립 rosbag2 기록 패키지 추가 |
 | **v0.3** | `apps/web/`, `packages/native/replay/`, `services/ai/`(초기: STEP→glTF 변환 & URDF/TF 분석 워커) | RAIS Studio(SCADA + 3D Digital Twin: URDF/STEP/SLAM/Gazebo), 읽기 전용 MCAP 리플레이, URDF/TF 검증기 |
-| **v0.4** | `packages/native/analytics/`, `services/ai/diagnostics/` | C++ 실시간 기하·Localization Trust, Python SLAM Map 보정 분석 및 Nav2 Abort 근본원인 분류·공간 인덱싱 |
+| **v0.4** | `packages/native/analytics/`, `services/ai/rais_ai/diagnostics/`, `services/ai/training/` | C++ 실시간 기하·Localization Trust, Python SLAM Map 보정 분석 및 Nav2 Abort 근본원인 분류·공간 인덱싱 |
 | **v0.5** | `services/ai/ml/`, `services/ai/dl/`, `services/ai/rl/`, `experiments/` | 오프라인 학습·온라인 추론·Model Registry, 접근 위험 예측, Kinematics별 파라미터 추천, Gazebo Sim-only RL |
 | **v0.6** | `services/ai/rag/`, `apps/mcp-server/`, `apps/agent-host/` | RAG 지식 베이스(문서+Abort/튜닝 이력), ROS 2 AI MCP Server, Multi-step Agent Host, Studio ChatBot 연동 |
 | **v0.7** | `packages/features/amr/`, `agv/`, `oht/`, `fleet/`, `vehicle/` | 도메인별 Kinematics·텔레메트리·SCADA 위젯·진단 규칙 Feature Pack 확장 |

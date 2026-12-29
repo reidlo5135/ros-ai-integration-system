@@ -11,7 +11,7 @@ v0.2 REST·WebSocket·SQLite 모델·Feature 매니페스트는 `IMPLEMENTED` �
 | 메서드·경로 | 요청 및 결과 |
 | --- | --- |
 | `GET /robots` · `GET /robots/{robotId}` | 로봇 목록. 상세는 연결 상태·마지막 관측 시각·오류·지원 토픽을 포함한다. |
-| `GET /sessions` · `GET /sessions/{sessionId}` | 목록의 `robotId`, `state`, 시간 구간 필터와 세션 상태·손실 요약을 제공한다. 시간 구간은 `startedAtUnixNs`에 적용한다. |
+| `GET /sessions` · `GET /sessions/{sessionId}` | 목록의 `robotId`, `state`, 시간 구간 필터와 세션 상태·손실 요약을 제공한다. 시간 구간은 `startedAtUnixNs`에 적용한다. 상세는 v0.4부터 등록된 `topics`(ID·이름·메시지 타입·QoS·단위)를 포함한다. 목록과 생성·중지 응답에는 없다. |
 | `POST /sessions` · `POST /sessions/{sessionId}/stop` | `{ robotId }`와 `Idempotency-Key`를 받아 201과 세션을 반환한다. 같은 키와 본문은 기존 세션을, 같은 키와 다른 본문은 409 `CONFLICT`를 반환한다. 프로세스당 활성 세션은 하나이며 활성 세션이 있으면 별도의 생성 요청도 409다. stop은 본문 없이 호출하며 반복 요청에도 현재 세션을 200으로 반환한다. |
 | `GET /sessions/{sessionId}/telemetry` · `GET /sessions/{sessionId}/events` | `from`, `to` 필수. `topicId`와 `metric`(telemetry) 또는 `kind`(events)로 필터링한다. 표본 페이지에 `coverage`와 `dataStatus`를 추가한다. |
 | `GET /sessions/{sessionId}/recordings` · `GET /recordings` · `GET /recordings/{recordingId}` | 목록 `state` 필터, 전역 목록 `sessionId` 필터, 기록 시간 구간·토픽·크기·손실 증거. `downloadRef`는 `READY`를 포함한 모든 상태에서 v0.2에 `null`이다. |
@@ -85,7 +85,7 @@ v0.2 REST·WebSocket·SQLite 모델·Feature 매니페스트는 `IMPLEMENTED` �
 
 ## v0.3 Replay
 
-공유 스키마는 `IMPLEMENTED`다. `STUDIO_REST_ROUTES`는 v0.2의 `REST_ROUTES`와 신규 Studio 경로 14개를 포함한다. v0.3 소비자는 `StudioRestRequestInput`, `StudioRestRequest`, `StudioRestResponse`로 타입을 가져온다. 서버 구현과 MCAP 통합 검증은 v0.3 2단계에서 이 계약을 사용한다. Replay reader는 `READY` MCAP을 별도 프로세스에서 읽어 REST·WS로 전달한다. run 생성, 제어, 삭제는 파일과 운영 ROS Domain에 쓰거나 publish하지 않는다. [Replay 스키마](../../packages/contracts/src/replay.ts) · [Studio 라우트](../../packages/contracts/src/rest.ts)
+공유 스키마는 `IMPLEMENTED`다. `STUDIO_REST_ROUTES`는 v0.2의 `REST_ROUTES`, v0.3의 Studio 경로 14개, [v0.4 진단](#v04-진단) 경로 7개를 포함한다. v0.3 소비자는 `StudioRestRequestInput`, `StudioRestRequest`, `StudioRestResponse`로 타입을 가져온다. 서버 구현과 MCAP 통합 검증은 v0.3 2단계에서 이 계약을 사용한다. Replay reader는 `READY` MCAP을 별도 프로세스에서 읽어 REST·WS로 전달한다. run 생성, 제어, 삭제는 파일과 운영 ROS Domain에 쓰거나 publish하지 않는다. [Replay 스키마](../../packages/contracts/src/replay.ts) · [Studio 라우트](../../packages/contracts/src/rest.ts)
 
 | 메서드·경로 | 요청과 응답 |
 | --- | --- |
@@ -135,11 +135,59 @@ NestJS의 `ai-bridge`가 `services/ai`의 내부 리스너에 직접 연결한�
 
 | 메서드·경로 | 요청과 응답 |
 | --- | --- |
-| `GET /health` | 200과 `{ schemaVersion: 1, status, capabilities, cadBackend }`를 반환한다. `capabilities`는 사용 가능한 `step-to-gltf`, `urdf-tf`의 목록이다. CAD backend는 `AVAILABLE`과 `name` 또는 `UNAVAILABLE`과 `reason`을 보고한다. 두 기능이 가용하면 `OK`, 일부 기능이 가용하지 않으면 `DEGRADED`다. |
+| `GET /health` | 200과 `{ schemaVersion: 1, status, capabilities, cadBackend }`를 반환한다. `capabilities`는 사용 가능한 `step-to-gltf`, `urdf-tf`, `slam-map`, `abort`의 목록이다(뒤의 두 개는 v0.4). CAD backend는 `AVAILABLE`과 `name` 또는 `UNAVAILABLE`과 `reason`을 보고한다. 모든 기능이 가용하면 `OK`, 일부 기능이 가용하지 않으면 `DEGRADED`다. |
 | `POST /v1/cad/step-to-gltf` | `{ inputKey, outputKey, options? }`를 받아 한 번의 변환을 수행한다. 200과 `{ outputKey, format: "gltf", sizeBytes, sourceUnit, unit: "m", upAxis: "y", warnings }`를 반환한다. 공개 Job의 진행과 Asset 등록은 NestJS가 처리한다. |
 | `POST /v1/urdf-tf/validate` | `{ urdfXml, tfSnapshot?, tfLatencyStats?, kinematicsProfile? }`를 받아 200과 `{ status, summary, issues }`를 반환한다. NestJS가 Asset에서 URDF XML을 읽고 세션·Feature 참조를 해석한 뒤 호출하며, 결과에 리포트 ID와 검사 시각을 붙여 저장한다. |
 
 CAD의 `inputKey`·`outputKey`는 두 서비스가 설정한 공유 staging 루트 안의 상대 키다. 입력은 `.stp`·`.step`, 출력은 `.gltf`이며 출력은 리소스를 내장한 단일 파일이다. NestJS가 작업별 출력 키를 할당하고 응답 키가 요청과 일치한 뒤 Asset으로 등록한다. Python은 staging 루트 안에서만 파일을 열고, 입력 STEP을 읽어서 출력 glTF를 기록한다. HTTP 요청 구조가 유효하지 않거나 변환기를 사용할 수 없을 때는 공통 `{ code, message, requestId }` 오류 본문을 사용한다. 데이터의 정합성 문제는 URDF/TF 리포트의 `issues`에 남긴다.
+
+## v0.4 진단
+
+공유 스키마와 서버 구현은 `IMPLEMENTED`다. 진단은 기록을 읽어 원인을 설명하고 파라미터 변경을 **추천**한다. 추천을 로봇에 적용하는 경로는 없다. [진단 스키마](../../packages/contracts/src/diagnostics.ts) · [라우트 스키마](../../packages/contracts/src/rest.ts)
+
+| 메서드·경로 | 요청과 응답 |
+| --- | --- |
+| `POST /api/v1/diagnostics/slam-map/analyze` | `{ mapAssetId, imageAssetId?, sessionId?, recordingId? }`를 받아 201과 저장된 `SlamMapReport`를 반환한다. `mapAssetId`는 `slam_map_yaml` Asset이다. 이미지를 생략하면 YAML의 `image`와 이름이 같은 가장 새 Asset을 쓴다. 세션을 생략하면 지도만 검사한다. 세션을 주면 `recordingId` 또는 가장 새 `READY` 기록을 쓰며, `READY` 기록이 없으면 409다. |
+| `GET /api/v1/diagnostics/slam-map` · `GET /api/v1/diagnostics/slam-map/{reportId}` | 목록은 `mapAssetId`, `sessionId`, `status` 필터와 커서 페이지를 제공한다. |
+| `POST /api/v1/diagnostics/abort/analyze` | `{ bundleId }`를 받아 201과 저장된 `AbortReport`를 반환한다. 위치를 알면 위험 구역도 함께 갱신한다. 수집 중(`CAPTURING`)인 번들은 409다. |
+| `GET /api/v1/diagnostics/abort` · `GET /api/v1/diagnostics/abort/{reportId}` | 목록은 `sessionId`, `bundleId`, `rootCause`, `status` 필터와 커서 페이지를 제공한다. |
+| `GET /api/v1/diagnostics/risk-zones` | `robotId`, `dominantCause` 필터와 커서 페이지로 `RiskZone`을 반환한다. |
+
+분석은 요청 안에서 끝나는 동기 API다. 서버는 종류마다 한 번에 하나씩 처리하고, 기다리는 요청이 SLAM 8개, Abort 32개를 넘으면 429 `RATE_LIMITED`다. AI 엔진의 `INVALID_ARGUMENT`는 400, 그 밖의 오류와 연결 실패는 503이다.
+
+### 공통 규칙
+
+- 자료가 없으면 추측하지 않는다. `status: "NO_DATA"`와 `missing`에 무엇이 없었는지 적고, 200/201로 정상 처리한다.
+- `ParameterPatch`는 `node`, `parameter`, `currentValue`, `recommendedValue`, `unit`, `reason`, `basis`다. `basis: "SNAPSHOT"`은 블랙박스에서 읽은 로봇의 값이고, `"UPSTREAM_DEFAULT"`는 로봇의 값을 몰라 패키지의 Jazzy 기본값을 기준으로 삼았다는 뜻이다. 스냅숏이 있는 노드에 해당 파라미터가 없으면 다른 플러그인일 수 있으므로 추천하지 않는다.
+- 좌표는 m와 rad이며 `frameId`가 이름을 준 프레임의 값이다.
+- 리포트에는 엔진·규칙·모델·특징 스키마의 버전이 함께 저장된다.
+
+### SLAM Map 리포트
+
+`checks`는 결함 종류 4개를 각각 `CHECKED` 또는 `NO_DATA`(이유 포함)로 적는다. 따라서 `status: "OK"`는 검사한 항목에서만 결함이 없다는 뜻이다. `DRIFT`와 `GHOST_OBSTACLE`에는 스캔과 TF가 있는 `READY` 기록이 필요하고, `DOUBLE_WALL`과 `CORRIDOR_SKEW`는 지도만으로 검사한다.
+
+`defects[]`는 `kind`, `severity`, `confidence`, `region`(`boundingBox`와 3~64점 `polygon`), `message`, `evidence`, `suggestion`을 담는다. `scanMatch`는 스캔 수, 빔 수, 지도와의 잔차 p50·p95, 벽에 맞은 빔의 비율이다. 잔차는 1 m에서 자른다.
+
+### Abort 리포트와 위험 구역
+
+- 원인은 `LOCALIZATION_DRIFT`, `COSTMAP_INFLATION`, `PLANNER_OSCILLATION`, `KINEMATICS_LIMIT`, `SENSOR_TF_FAULT`의 5종이다.
+- `CLASSIFIED`에만 `rootCause`와 `confidence`가 있다. 기준을 넘은 지표가 없거나 상위 두 원인이 비슷하면 `INCONCLUSIVE`다. 5종에 없는 원인의 Abort도 여기에 해당한다.
+- `candidates`는 점수가 높은 순서다. 규칙과 모델의 의견은 `ruleCause`와 `modelCause`로 따로 볼 수 있다. `evidence`는 지표마다 값, 기준, 초과 여부, 지지하는 원인을 담는다.
+- `location`은 `map` 프레임에서 로봇의 위치와 불확실성이다. TF가 없으면 `null`이고 위험 구역에 넣지 않는다.
+- `RiskZone`은 로봇과 프레임별로 모든 세션의 Abort를 모은다. 번들마다 가장 새 리포트 하나만 센다. `riskScore`는 `1 - exp(-abortCount / 3)`이며 순위를 위한 값이지 확률이 아니다.
+
+### Localization Trust DTO
+
+`LocalizationTrustSchema`는 C++ `rais::analytics`의 결과 형식이다. `score`(1은 신뢰, 0은 불신), `level`(`OK`, `DEGRADED`, `LOST`, `UNKNOWN`), `evidenceTags`, `scanMatchResidualM`, `summary`를 담는다. `UNKNOWN`일 때만 `score`가 `null`이다. 아직 이 DTO를 보내는 REST·WebSocket 경로는 없다.
+
+### v0.4 Python AI 내부 HTTP
+
+| 메서드·경로 | 요청과 응답 |
+| --- | --- |
+| `POST /v1/slam-map/analyze` | 압축한 지도 이미지와 YAML 값, `map` 프레임의 센서 pose가 붙은 스캔(최대 500개, 스캔마다 빔 1,000개), 파라미터 스냅숏을 받아 `SlamMapAnalysis`를 반환한다. |
+| `POST /v1/abort/analyze` | 스트림 통계, Odometry·명령·위치 보정·스캔 요약(각 최대 2,000개), Abort 직전 costmap, Kinematics 프로파일, 이전 Abort 위치를 받아 `{ analysis, riskZones }`를 반환한다. |
+
+서버가 MCAP을 읽어 요청에 필요한 값만 보낸다. Python은 bag이나 DB를 열지 않는다. `/openapi.json`에 두 경로가 포함된다.
 
 ## MCP 읽기 도구
 

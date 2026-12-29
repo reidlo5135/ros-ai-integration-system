@@ -48,3 +48,12 @@ v0.1의 검증 범위는 호스트 내부 ROS Domain 하나, SDK 인스턴스 �
 | --- | --- |
 | R09 | [플랫폼 통합 시험](../tests/integration/v0.3/platform.test.mjs)에서 실제 NestJS·Python AI·`@rais/sdk`를 연결했다. STEP 변환 Job·glTF 다운로드와 실제 MCAP의 프레임 커서·WS 재생·seek epoch·EOF를 검증했다. Studio 프로덕션 빌드의 로봇 목록을 Chromium에서 확인했고 실제 `ReplayFeed`는 seek 뒤 TF를 재구성했다. CycloneDDS(Domain 153), Fast DDS(Domain 163)에서 각각 2/2가 통과했다. 사전 수신으로 검증한 ROS 관측기의 `/odom`, `/tf`, `/tf_static` 재생 수신과 신규 publisher 관측은 모두 0건이었다. [Studio Asset 시험](../tests/integration/v0.3/studio-assets.test.mjs) 3/3에서 URDF·GLB·지도·SDF 로더와 TF 트리 초기화를 확인했다. 장시간 Replay와 실운용 3D 부하 검증은 OI-08에 남아 있다. |
 | R10 | Python [URDF/TF 시험](../services/ai/tests/test_urdf_tf.py)은 정상 모델, 순환·다중 루트·누락 링크, TF 누락·고아·고정 변환 불일치, 센서 충돌·기울기, TF 지연·주파수 저하, Diff-Drive/Ackermann 기구학 불일치를 검증했다. [플랫폼 통합 시험](../tests/integration/v0.3/platform.test.mjs)에서 잘못된 URDF의 `FAIL` 리포트 저장·조회와 Feature별 기구학 판정을 확인했다. 정상 URDF와 실제 MCAP TF는 두 RMW에서 구조 검사를 통과했다. Fast DDS에서 TF 최대 지연이 200 ms를 넘은 실행은 `WARN`을 반환했다. [진단 임계값](../services/ai/README.md#urdf와-tf-진단-기준) |
+
+## v0.4 Track B 검증
+
+2026-12-29 [v0.4 평가 스위트](../tests/integration/v0.4/)를 CycloneDDS(Domain 175)와 Fast DDS(Domain 176)에서 실행해 각각 **15/15**가 통과했다. 정확도와 오탐률은 모두 합성 데이터의 결과다. 방법, 신뢰구간, 발견한 문제는 [v0.4 진단 평가](research/experiment-benchmark.md#v04-진단-평가)에 있다.
+
+| ID | 실행 결과와 검증 범위 |
+| --- | --- |
+| R11 | `TESTED`(합성 데이터) · [지도 평가](../tests/integration/v0.4/slam-map.test.mjs)에서 검출률은 `DRIFT` 80/80, `GHOST_OBSTACLE` 77/80, `DOUBLE_WALL` 78/80, `CORRIDOR_SKEW` 62/80이었고 정상 지도의 오탐은 2/160이었다. 영역의 위치와 파라미터 추천의 방향·범위도 확인했다. [플랫폼 시험](../tests/integration/v0.4/platform.test.mjs)은 실제 MCAP의 스캔과 지도에서 네 결함을 각각 찾고 리포트를 저장·조회했다. Scan-to-Map 잔차와 Localization Trust는 [Trust 시험](../tests/integration/v0.4/localization-trust.test.mjs)에서 규칙 기준선과 1,200/1,200 일치했다. pose 잡음이 큰 지도의 오탐(39/80)과 놓친 `CORRIDOR_SKEW`는 [DX-2·DX-3](research/experiment-benchmark.md#발견한-문제)으로 남아 있다. 추천한 파라미터의 효과와 실제 로봇의 지도는 검증하지 않았다. |
+| R12 | `TESTED`(합성 데이터) · [Abort 평가](../tests/integration/v0.4/abort.test.mjs)에서 5종 분류의 정확도는 새 주행 시뮬레이션 92.6%, 학습 생성기의 새 seed 86.6%였다(규칙만 쓰면 93.2%, 88.2%). 확정한 것의 정밀도는 100%와 98.0%다. 위험 구역은 같은 장소의 Abort를 순서와 관계없이 묶었다. [플랫폼 시험](../tests/integration/v0.4/platform.test.mjs)은 블랙박스 번들과 실제 MCAP에서 다섯 원인과 원인 없는 Abort를 구분하고, 위험 구역의 누적과 재분석을 확인했다. 위치 이탈을 costmap 문제로 분류해 inflation 축소를 추천하던 [DX-1](research/experiment-benchmark.md#발견한-문제)을 고쳤고, 위치 이탈 200건에서 오분류와 위험한 추천이 0건임을 확인했다. 실제 Nav2와 로봇의 Abort는 검증하지 않았다. |

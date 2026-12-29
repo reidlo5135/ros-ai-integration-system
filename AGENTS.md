@@ -373,3 +373,34 @@
   - 커밋은 둘로 나눴다. Codex가 작성한 `services/ai`, `tests/integration/v0.3`, R09·R10, OI 갱신이 첫 번째이고 Track A와 PL 마감이 두 번째다. 사용자가 병합과 `origin/main` 푸시를 승인했다.
   - 커밋 전에 서버 100/100, Studio 66/66, `services/ai` pytest 28/28(CAD 포함), v0.3 통합 시험 두 RMW 각 2/2, 문서 링크 오류 0건을 확인했다.
   - 다음 작업은 `reidlo5135/v0.4-diagnostics`의 v0.4 Track A다.
+
+- [Claude Code] - v0.4 Track A(SLAM 지도 결함과 Nav2 Abort 원인 진단)를 계약부터 Studio까지 구현했다. 변경은 `reidlo5135/v0.4-diagnostics`의 워킹 트리에 있으며 커밋·푸시는 하지 않았다.
+  - 앞 기록의 v0.3은 `456cd99`로 `main`과 `origin/main`에 반영했다. v0.4는 이 커밋에서 분기했다.
+  - 생성·수정한 파일: `packages/contracts`(`diagnostics.ts`, 세션 상세의 `topics[]`), `packages/native/analytics`, `services/ai/rais_ai/diagnostics`와 `services/ai/training`, `apps/server/src/diagnostics`와 `ros/bag_diagnostics.py`, `apps/web`의 "AI 진단" 탭, [서비스 계약](docs/specification/service-contracts.md#v04-진단), 각 README, [보고서](docs/reviews/v0.4-track-a-report.md)다. Codex가 만든 계약 시험과 `services/ai` 파일 일부도 새 계약에 맞췄다.
+  - **ROS 시험**(CycloneDDS와 Fast DDS 각각): C++ 63/63, SDK 24/24, 서버 15/15(실제 MCAP과 AI 엔진을 거친 진단 포함), v0.2 통합 7/7, v0.3 통합 2/2.
+  - **ROS가 필요 없는 시험**: contracts 59/59, 서버 113/113, Studio 74/74, pytest 84/84(CAD 포함), Feature Pack 각 3/3. headless Chrome에서 실제 구성으로 지도 검사, 원인 분석, 위험 구역, Replay 겹쳐 보기를 확인했다.
+  - **오탐과 정확도는 모두 합성 데이터 기준이다.** 정상 지도 오탐 5/200, 결함 검출 37~40/40. Abort 원인은 정확도 88.6%, 확정한 것의 정밀도 96.0%(규칙만 쓰면 87.0%와 93.6%)이며 7.7%는 원인을 확정하지 않는다. 다섯 원인이 아닌 Abort의 6.0%에 잘못된 원인을 붙였다.
+  - 파라미터 변경은 추천만 하며 로봇에 적용하는 경로는 없다. 자료가 없으면 `NO_DATA`와 이유를 남긴다.
+  - 알아둘 점: `services/ai`에 NumPy, `packages/native`에 Eigen이 필요하다. C++ 빌드 형식을 지정하지 않으면 이제 `RelWithDebInfo`다. 진단하려면 `/tf`, `/tf_static`, `/scan`, `/cmd_vel`, local costmap을 함께 기록해야 한다.
+  - 미결 사항: Localization Trust는 라이브러리와 DTO까지이며 `Runtime` 구독과 N-API에 연결되지 않았다. 실제 로봇과 실제 Nav2 자료로는 확인하지 않았다. 다음 작업은 [PL 확인 항목 7개](docs/reviews/v0.4-track-a-report.md#pl-확인이-필요한-항목)의 검토, 사용자의 커밋 승인, Track B의 `tests/integration/v0.4/` 평가와 R11·R12, OI-09·OI-15 갱신이다.
+
+- [Claude Code] - PO(사용자)의 지시로, 한도가 소진된 Codex 대신 v0.4 Track B(정량 평가, 오탐 벤치마크, 문서 마감)를 수행했다. 변경은 `reidlo5135/v0.4-diagnostics`의 워킹 트리에 있으며 커밋·푸시는 하지 않았다.
+  - 생성·수정한 파일: [`tests/integration/v0.4/`](tests/integration/v0.4/), [진단 평가](docs/research/experiment-benchmark.md#v04-진단-평가), [R11·R12](docs/01-requirements.md#v04-track-b-검증), [OI-09·OI-15](docs/reviews/open-issues.md), 이 기록이다. `packages/`, `services/ai/`, `apps/`는 바꾸지 않았다.
+  - **시험**: CycloneDDS(Domain 175) 14/14, Fast DDS(Domain 176) 14/14. 실제 recorder, MCAP, `@rais/server`, `services/ai`를 거친 E2E를 포함한다. 엔진을 일부러 망가뜨린 6가지 경우를 시험이 모두 잡았다.
+  - **UC-1(합성)**: 정상 지도 오탐 2/160. 검출은 `DRIFT` 80/80, `GHOST_OBSTACLE` 77/80, `DOUBLE_WALL` 78/80, `CORRIDOR_SKEW` 62/80이다.
+  - **UC-2(합성)**: 새 주행 시뮬레이션에서 정확도 90.6%, 정밀도 97.4%. 학습 생성기의 새 seed에서 88.8%, 97.2%다.
+  - **Localization Trust**: 규칙 기준선과 스캔 1,200개의 판정이 모두 같고 잔차 차이는 0.0004 m 이하다.
+  - **발견한 엔진 문제**(고치지 않고 [DX-1~DX-6](docs/research/experiment-benchmark.md#발견한-문제)으로 보고): ① 위치 이탈 100건 중 12건을 costmap 문제로 분류하고 inflation을 줄이라고 추천한다. ② pose 잡음이 두 배면 정상 지도의 오탐이 39/80으로 는다. ③ 기울어진 복도의 22.5%를 놓친다. Track A 보고서의 "3.5~11.5° 모두 검출"은 잡음이 없는 지도의 결과였다. ④ 헛도는 바퀴 25건 중 14건을 놓친다.
+  - 한계: 실제 로봇과 실제 Nav2의 자료는 없다. 엔진과 평가를 모두 Claude Code가 만들었으므로 독립된 평가가 아니다. 추천한 파라미터의 효과도 확인하지 않았다.
+  - 다음 작업: PL의 Track A·B 리뷰와 DX-1~DX-4의 처리 시점 결정(DX-1은 커밋 전 수정을 추천), 사용자의 커밋 승인이다. 루트 `package.json`은 범위 밖이라 `test:integration:v0.4` script를 넣지 않았다.
+
+- [Antigravity] - v0.4 Track A·Track B PL 교차 리뷰를 완료하고, **DX-1 안전 결함 커밋 전 필수 수정** 및 PL 확인 항목 7건 판정, **v0.5(ML/DL/RL Workbench)** 작업 배치를 [PL 작업 배치표](docs/development/work-allocation.md#28-v05-상세-작업-배치--ml--dl--rl-workbench-위험-예측--파라미터-추천--sim-only-rl)에 추가했다.
+  - 리뷰 확인: Track A(C++ 63/63, SDK 24/24, 서버 가짜 113/113·ROS 양 RMW 15/15, Studio 74/74, pytest 84/84, contracts 59/59, Trust p95 3.2 ms·기준선 1,200/1,200 일치) + Track B(양 RMW 14/14, 변이 6종 검출, 안전 결함 DX-1 및 DX-2~DX-6 도출).
+  - PL 판정: **DX-1(위치 이탈 시 `inflation_radius` 축소 추천)은 `main` 병합 전 즉시 수정 + 회귀 시험 필수**. DX-2~DX-4는 v0.5 초반 개선, Track A 확인 7건(Live Trust·사람 확정 라벨·위험 구역 `mapAssetId` 분리는 v0.5 반영, NumPy/Eigen/`RelWithDebInfo`/동기 API 120s는 v0.4 승인) 확정, 루트 `package.json`에 `test:integration:v0.4` 추가 승인.
+  - 다음 작업: Main Dev(Claude Code)가 Phase 1(DX-1 수정·재검증·분할 커밋·`main` 병합·푸시) 완료 후 Phase 2(`reidlo5135/v0.5-ml-workbench` v0.5 연속 돌파)를 진행하고, Codex 한도 복구 시 v0.5 Track B(재현성·경합·E2E 평가 마감)를 투입한다.
+
+- [Claude Code] - PL 판정에 따라 DX-1 안전 결함을 고치고 v0.4를 커밋해 `main`에 병합했다. 사용자가 병합과 `origin/main` 푸시를 승인했다.
+  - `abort-rules/1.1.0`: 위치 근거가 기준을 넘으면 `COSTMAP_INFLATION`을 원인으로 세지 않는다. 기준의 절반만 넘어도 확정하지 않는다. 모든 추천은 마지막에 [`safety.py`](services/ai/rais_ai/diagnostics/safety.py)를 거쳐, 위치가 확실하지 않거나 기록되지 않은 로봇에는 `inflation_radius` 축소와 `cost_scaling_factor` 증가를 내보내지 않는다.
+  - **결과(합성)**: 위치 이탈 200건의 오분류가 17건에서 0건, 위험한 추천도 0건이 됐다. 정확도는 `drive` 92.6%, `holdout` 86.6%다. 대가로 `holdout`의 `COSTMAP_INFLATION` 재현율이 98%에서 84%로 내려갔다. [진단 평가](docs/research/experiment-benchmark.md#발견한-문제)
+  - 검증: v0.4 통합 시험 두 RMW 각 15/15, pytest 95/95(CAD 포함), 서버 113/113, Studio 74/74, contracts 59/59, 문서 링크 오류 0건이다. 루트 `package.json`에 `test:integration:v0.4`를 추가했다.
+  - 다음 작업은 `reidlo5135/v0.5-ml-workbench`의 v0.5 Track A다.
