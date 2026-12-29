@@ -1,20 +1,22 @@
-# ROIS AI 협업 가이드
+# RAIS AI 협업 가이드
 
 ## 프로젝트 방향
 
-ROIS(Robot Observability & Intelligence System)는 기존 ROS 2 로봇 시스템에서 텔레메트리를 수집하고, 기록·재생·분석·예측·진단을 제공하는 관측 및 분석 계층이다. 로봇의 SLAM, Localization, Navigation, Motion Control은 기존 시스템이 담당한다. 초기 AI는 관측, 진단, 보정 제안 역할을 맡으며 실제 로봇 제어값 자동 변경은 초기 범위에서 제외한다.
+**RAIS(ROS 2 AI Integration System)**는 기존 [ros-with-ai](https://github.com/reidlo5135/ros-with-ai)와 [ros-rcs](https://github.com/reidlo5135/ros-rcs)를 통합·발전시켜, ROS 2 로봇(AGV/AMR/OHT/Fleet/Vehicle)의 **실시간 관측·SCADA 시각화·3D 디지털 트윈(URDF/STEP/SLAM/Gazebo)·실무 AI 진단(SLAM Map 보정 추천, Nav2 Abort 전수 수집/원인 분석/재발 예측, Kinematics별 ROS 2 파라미터 추천, URDF/TF 정합성 검증)·ML/DL/RL·RAG/Agent/MCP ChatBot**을 제공하는 통합 플랫폼이다([ADR-014](docs/decisions/ADR-014-rais-rebrand-and-ai-architecture.md)). 로봇의 SLAM, Localization, Navigation, Motion Control은 기존 시스템이 담당하며, 실제 로봇에는 승인 없는 자동 제어·파라미터 변경을 금지한다(격리된 시뮬레이션 Domain에서는 RL·자동 튜닝 폐루프 실험 허용).
 
-참고 저장소 분석, 설계 명세, ADR, 검증 계획은 [문서 인덱스](docs/README.md)에서 확인한다.
+참고 저장소 분석, 설계 명세, ADR, 로드맵, 작업 배치는 [문서 인덱스](docs/README.md)와 [PL 작업 배치표](docs/development/work-allocation.md)에서 확인한다.
 
-- Native Core는 ROS 2 Jazzy, `rclcpp`, C++20을 사용한다. v0.1은 ROS Context, Executor, Topic Discovery, Subscriber, Telemetry Queue, N-API 애드온, TypeScript client를 목표로 한다. 완료 기준은 Node.js 프로그램이 ROS 2 Jazzy 텔레메트리를 수신하고 Native SDK를 안정적으로 시작·종료하는 것이다.
-- 이후 단계에서는 NestJS 서버와 REST/WebSocket, SQLite와 rosbag2/MCAP 저장소, React/Vite 웹 Studio와 리플레이, C++ 분석·추론과 별도 학습 작업, 로컬 LLM과 MCP를 순차적으로 검토한다. 기록, 리플레이, 학습은 서버와 다른 프로세스에서 실행한다. 상세 버전, 인터페이스 및 배포 구조는 설계 및 검증 결과를 바탕으로 확정한다.
+- **1계층 Native Core (`packages/native`, `packages/sdk`)**: ROS 2 Jazzy, `rclcpp`, C++20, N-API(`rais.node`), TypeScript client(`@rais/sdk`). v0.1은 `rois`→`rais` 전환 후 ROS Context, Executor, Topic Discovery, Subscriber, Telemetry Queue, N-API 애드온, TypeScript client 완료를 목표로 한다.
+- **2계층 Platform & Studio (`apps/server`, `apps/web`, `packages/features`)**: NestJS 서버와 REST/WebSocket, SQLite와 rosbag2/MCAP 저장소, Nav2 Abort 블랙박스 수집, 모듈러 Feature 플러그인(AGV/AMR/OHT/Fleet/Vehicle), React/Vite SCADA + 3D Digital Twin Studio + 리플레이 프로세스.
+- **3계층 Python AI Engine & MCP (`services/ai`, `apps/mcp-server`, `apps/agent-host`)**: C++ 실시간 기하/Trust 분석(`packages/native/analytics`)과 분리된 Python AI/ML/DL/RL/RAG/STEP→glTF 엔진, ROS 2 AI MCP Server, Multi-step Agent Host. 기록·리플레이·AI 학습/추론은 서버 이벤트 루프 및 ROS Executor와 별도 프로세스로 격리한다.
 - ROS 콜백의 수신 처리와 저장·분석 작업을 분리한다. N-API 경계에서는 메모리 소유권, 오류 전달, 스레드 및 리소스의 생성·종료를 문서화한다.
 
-## 사용자와 AI의 역할
+## 팀 역할과 승인 경계
 
-- 사용자가 핵심 아키텍처 결정을 내리고 C++ Native SDK, N-API, 백엔드, 텔레메트리, 분석 알고리즘, GUI를 직접 개발하는 것을 우선한다.
-- AI는 참고 프로젝트 조사, 요구사항·인터페이스 설계, 기술 검토, ADR, 완료 기준 및 검증 계획 작성을 지원한다. 코드 리뷰와 범위가 정해진 구현 지원은 사용자가 요청할 때 진행한다.
-- 전체 프로젝트 구현, 대규모 코드나 보일러플레이트 생성, 커밋, 푸시, 원격 저장소 생성에는 사용자 승인이 필요하다. 참고 저장소는 읽기 전용으로 다룬다.
+- **Product Owner / Architect (사용자)**: 최종 방향·우선순위·아키텍처 확정, 커밋·푸시·원격 저장소 생성 승인, 필요 시 핵심 모듈 직접 개발 및 최종 리뷰.
+- **PL (Antigravity)**: 프로젝트 전수 파악, 아키텍처·로드맵·ADR·계약 갱신, 충돌 없는 스프린트 작업 배치([PL 작업 배치표](docs/development/work-allocation.md)), 산출물 교차 리뷰 및 미결 항목(OI) 추적.
+- **Main Dev (Claude Code)** · **Sub Dev (Codex)**: PL이 배치한 소유 파일 범위와 완료 기준에 따라 구현·검증·인수인계 기록을 수행한다.
+- 전체 프로젝트 일괄 구현, 승인 없는 범위 외 대규모 생성, 커밋, 푸시, 원격 저장소 생성에는 사용자 승인이 필요하다. 참고 저장소는 읽기 전용으로 다룬다.
 
 ## 작업 시작과 인수인계
 
@@ -47,6 +49,7 @@ ROIS(Robot Observability & Intelligence System)는 기존 ROS 2 로봇 시스템
 
 | 날짜 | 변경 전 | 변경 후 | 이유 | 근거 |
 | --- | --- | --- | --- | --- |
+| 2026-12-29 | 프로젝트명 `ROIS`, 관측 중심 범위, C++ 단독 AI 추론, 사용자 단독 개발 | 프로젝트명 **RAIS (ROS 2 AI Integration System)**(`rais::*`, `rais.node`, `@rais/sdk`), 7대 실무 AI 유스케이스(SLAM 보정, Nav2 Abort 수집·분류·재발 예측, Kinematics별 파라미터 추천, URDF/TF 검증, AGV/AMR/OHT/Fleet/Vehicle Feature Pack, SCADA+3D Digital Twin+MCP ChatBot, RAG/Agent/ML/DL/RL), Python AI 엔진(`services/ai`) 분리, PL(Antigravity)·Main Dev(Claude Code)·Sub Dev(Codex) 협업 체제 | `ros-with-ai`와 `ros-rcs`의 통합 취지를 실무 AI 플랫폼으로 확장하고, 코드량이 작은 지금 `rais` 리브랜딩과 3계층(C++ Native · NestJS/React Studio · Python AI) 경계를 확정하기 위함. | [ADR-014](docs/decisions/ADR-014-rais-rebrand-and-ai-architecture.md) |
 | 2026-12-28 | C++ 패키지 `native/rois_sdk`, target `rois_core`·`rois_runtime` | `packages/native`의 ament 패키지 `rois`, target `rois::core`·`rois::runtime`. binding은 `packages/sdk/binding` | SDK가 `native`와 `packages` 두 곳에 있는 것처럼 보였고 접두사가 반복됐다. C++를 Node 없이 쓸 수 있다는 점은 유지한다. | [ADR-011](docs/decisions/ADR-011-monorepo.md) |
 | 2026-12-28 | 웹과 Electron을 v0.3에 함께 제공 | React·Vite CSR 웹 앱을 먼저 만들고 Electron은 `DEFERRED` | 서버와 화면을 분리하고 웹에 집중한다. | [ADR-008](docs/decisions/ADR-008-studio.md) |
 | 2026-12-28 | Java·Spring Boot 서버, JNI·C ABI 경계, `java/rois-bridge`, `native/rois_jni` | NestJS 서버, N-API 애드온과 TypeScript client(`packages/sdk`) | 사용자가 JNI·Spring Boot를 다른 프로젝트에서 이미 구현했다. 서버와 화면이 타입을 공유하고 Native 경계가 단순해진다. | [ADR-013](docs/decisions/ADR-013-napi-nestjs.md) |
@@ -206,3 +209,42 @@ ROIS(Robot Observability & Intelligence System)는 기존 ROS 2 로봇 시스템
 
 - [Claude Code] - 사용자 승인에 따라 3단계 앞부분(`Runtime` 시작·종료와 시험)을 커밋하고 푸시했다.
   - `runtime_state_test.cpp`는 필요한 API가 생길 때까지 꺼진 상태로 포함했다.
+
+### [2026-12-29]
+
+- [Antigravity] - PL 역할로 프로젝트 전수조사를 수행하고, 사용자 확정 방향에 따라 **RAIS (ROS 2 AI Integration System)** 리브랜딩·7대 실무 AI 유스케이스·로드맵 대수술 및 개발자 작업 배치를 완료했다. 소스 코드는 수정하지 않았다.
+  - 확인한 자료: `AGENTS.md`, `docs/` 주요 설계·ADR·로드맵·검토 문서, `packages/native/` 및 `packages/sdk/` 소스·테스트·CMake·`package.json`, `git status`/`git log`.
+  - 생성한 파일: [ADR-014](docs/decisions/ADR-014-rais-rebrand-and-ai-architecture.md), [PL 작업 배치표](docs/development/work-allocation.md).
+  - 수정한 파일: `AGENTS.md`, [문서 인덱스](docs/README.md), [프로젝트 개요](docs/00-project-overview.md), [요구사항](docs/01-requirements.md), [시스템 아키텍처](docs/architecture/system-architecture.md), [백엔드·Studio](docs/architecture/backend-studio.md), [AI·분석·MCP](docs/architecture/intelligence-copilot.md), [로드맵](docs/development/roadmap.md), [디렉터리 구조](docs/development/repository-structure.md), [v0.1 구현 가이드](docs/development/v0.1-implementation-guide.md), [미결 항목](docs/reviews/open-issues.md), [ADR 인덱스](docs/decisions/README.md), [ADR-011](docs/decisions/ADR-011-monorepo.md), [ADR-012](docs/decisions/ADR-012-observer-first.md).
+  - 주요 결정: ① `ROIS` → `RAIS` 조기 전환(Git 저장소·루트 디렉터리명 `ros-ai-integration-system`, 코드·패키지·네임스페이스 `rais`), ② 7대 실무 AI 유스케이스(UC-1~UC-7)를 v0.2~v0.7 로드맵에 매핑, ③ Python AI 엔진(`services/ai`) 프로세스 분리 및 모듈러 Feature 아키텍처(`packages/features`) 도입, ④ 실로봇 승인 경계 유지 + 격리 시뮬레이션 폐루프 RL 허용, ⑤ Main Dev(Claude Code) 연속 돌파 트랙(Track A)과 Sub Dev(Codex) 병렬 검증 트랙(Track B) 분리.
+  - 검증 결과: 전체 Markdown 41개 파일의 상대 링크 및 앵커 정합성 스크립트 검증 완료. 빌드·코드 테스트는 소스 미수정으로 실행하지 않았다.
+  - 다음 작업: Main Dev(Claude Code)에게 [PL 작업 배치표](docs/development/work-allocation.md#4-즉시-투입용-작업-지시-브리프)의 **Track A (v0.1 연속 돌파)**를, Sub Dev(Codex)에게 **Track B (TS Client·Fixture·통합 검증)**를 투입한다. GitHub 저장소명 및 로컬 디렉터리명 변경(`ros-ai-integration-system`)은 사용자 확인 하에 적용한다.
+
+- [Claude Code] - Track A(A-0~A-4)를 연속으로 구현해 v0.1 Native Core와 N-API 바인딩을 완성했다. 커밋과 푸시는 하지 않았고 변경은 워킹 트리에 있다.
+  - **기반**: 메인 체크아웃(`~/ws/src/ros-rois`)의 `main`은 이 브랜치보다 커밋 하나(`997c3f9`) 앞서 있고, 미커밋 T01 구현도 있다. 사용자가 작성한 이 구현의 `packages/` 부분을 가져와 그 위에서 작업했다. 메인 체크아웃은 바꾸지 않았으며, 그쪽 `AGENTS.md`의 12-28·12-29 기록은 이 브랜치에 없으므로 병합할 때 보존해야 한다.
+  - **저장소 이름**: GitHub 저장소를 `ros-ai-integration-system`으로 바꾸고 `origin` URL을 갱신했다. 로컬 루트 디렉터리는 사용자의 미커밋 변경과 이 worktree가 연결돼 있어 옮기지 않았다. 명령은 `mv ~/ws/src/ros-rois ~/ws/src/ros-ai-integration-system && git -C ~/ws/src/ros-ai-integration-system worktree repair`이며 임시 저장소에서 확인했다.
+  - **A-0**: 코드, 패키지, 네임스페이스를 `rais`로 바꿨다. `docs/`의 남은 `rois` 표기는 Track B-1 범위라 두었다.
+  - **A-1·A-2**: `core`에 `types.hpp`, `diagnostics.hpp`, `bounded_queue.hpp`를, `runtime`에 `ros_mapper`, `subscription_state`, `runtime_impl.hpp`를 두고 `runtime.cpp`에 `list_topics`·`subscribe_odometry`·`unsubscribe`·`on_failure`를 구현했다. 시험은 `bounded_queue_test`, `ros_mapper_test`, `subscription_test`를 추가했고 Node 시험용 `odometry_publisher`(설치하지 않음)를 만들었다. 메인 체크아웃의 `core/diagnostics/diagnostics.hpp`는 작업 지시에 맞춰 `core/diagnostics.hpp`로 옮겼다.
+  - **A-3**: `binding/`에 `runtime_wrap`과 `convert`를 추가했다. `packages/sdk/src`에는 최소 연동으로 `types.ts`, `errors.ts`, `sdk.ts`를 만들고 `native.ts`, `index.ts`를 고쳤다. Sub Dev가 이어서 고쳐도 된다.
+  - **A-4에서 찾아 고친 결함**:
+    - libuv 스레드(`Napi::AsyncWorker`)에서 `Runtime::stop()`을 실행하면 CycloneDDS에서 프로세스가 끝날 때마다 segfault가 났다. CycloneDDS가 호출한 스레드에 TLS destructor를 남기는데 Node가 그 전에 애드온을 내린다. 종료 전용 스레드를 만들고 완료 전에 join한다.
+    - `stop` 없이 `process.exit()`를 부르거나 예외로 끝나면 CycloneDDS에서 segfault가 났다. Node가 cleanup hook을 부르지 않는 경로여서 `atexit`에서 Executor를 join한다.
+    - 애드온이 `librcl`을 링크하면서 없는 `RMW_IMPLEMENTATION`이 로드 중 프로세스를 abort시켰다. `librcl`이 로드될 때 `exit()`를 부르기 때문이다. client가 먼저 확인해 `NATIVE_LOAD_FAILED`를 던진다.
+  - **검증**(CycloneDDS와 Fast DDS 각각): C++ 40개(core 7, runtime 33), Node 24개가 모두 통과했다. `npm run build && npm run test`와 `format:cpp:check`가 통과했고, `nm -D`에는 `napi_register_module_v1`과 `node_api_module_get_api_version_v1`만 보인다. CPU 2개에 부하를 건 상태의 Node 시험도 통과했다.
+    - ASan/UBSan: C++ 시험과 애드온을 함께 계측한 `runtime.test.mts` 21개가 두 RMW에서 보고 없이 통과했다. Node 쪽 leak 검사는 껐다.
+    - TSan(CycloneDDS만, `setarch -R` 필요): 시험은 모두 통과했다. 보고는 계측되지 않은 `libddsc`·`librclcpp`가 관련된 것뿐이며 오탐으로 판단했다.
+  - **명세에 반영할 내용**(Track B-1): 구독의 기본 QoS는 reliable·volatile·depth 10, `queueCapacity` 기본 1024, frame 이름 최대 256 bytes, Domain ID 0~232다. `unsubscribe`는 큐에 남은 샘플을 버린다. `onSample`의 예외는 `uncaughtException`이 되고 다음 샘플은 계속 전달된다. 이 처리는 client가 아니라 binding에 있다. `stop` 전까지 SDK가 이벤트 루프를 유지한다. `SdkDiagnostics` 필드는 `packages/sdk/src/types.ts`에 있다.
+  - **알아둘 점**: CycloneDDS는 다른 participant가 있으면 종료에 약 200 ms가 걸린다(plain rclcpp도 같음). Fast DDS는 이미 떠 있는 publisher를 찾는 데 `LOCALHOST` 범위에서 2~3초가 걸렸다. 시험을 동시에 실행할 때는 `RAIS_TEST_DOMAIN_ID`로 Domain을 나눈다.
+  - **미결 사항과 다음 작업**: PL 리뷰, 사용자의 커밋 승인과 `main` 병합 순서 결정, 로컬 디렉터리 이름 변경이다. Track B는 명세 정렬, `examples/node-sdk-poc`, R01~R06·OI-01~OI-05 상태 갱신이 남았다. `docs/development/repository-structure.md`의 "전환 직전" 안내도 고쳐야 한다. 처리량과 부하 상태의 지연은 측정하지 않았다(OI-04).
+
+- [Claude Code] - Track A 체크포인트를 현재 워킹 트리에서 다시 실행하고 [PL 보고서](docs/reviews/v0.1-track-a-report.md)를 작성했다. 소스는 바꾸지 않았다.
+  - A-0~A-4가 모두 완료 상태이며 구현을 막는 이슈는 없다. `npm run build`, `format:cpp:check`, 두 RMW의 `test:native`(40개)와 `test:sdk`(24개)가 통과했고 `nm -D` 심볼은 2개다.
+  - 저장소를 바꾸지 않는 임시 병합으로 `main`과의 충돌 파일을 확인했다. 목록과 추천 순서는 보고서에 있다.
+  - 앞 기록의 로컬 디렉터리 이름 변경 명령에 빠진 단계가 있었다. 이동한 뒤 옛 경로를 담은 빌드 결과를 지워야 한다. 전체 명령은 보고서를 따른다.
+  - 다음 작업은 PL의 리뷰와 명세 차이 승인, 사용자의 커밋 승인과 병합 순서 결정이다.
+
+- [Claude Code] - 사용자가 로컬 루트 디렉터리를 `~/ws/src/ros-ai-integration-system`으로 옮겼고, 그 뒤 터미널에서 난 `test:sdk` 실패를 고쳤다.
+  - 이름 변경과는 무관하다. 터미널에서는 Node 시험 실행기가 자식 프로세스의 색상을 켜서 `console.log(true)`에 색상 코드가 붙는다. 이 브랜치의 `runtime.test.mts`도 2개가 실패했으며, 앞의 24/24는 파이프로 실행한 결과였다.
+  - `runtime.test.mts`에서 `FORCE_COLOR=0`을 설정했다. `test:sdk` 24개가 두 RMW에서 터미널과 파이프 조건을 모두 통과했다.
+  - 메인 체크아웃의 `addon.test.mts`는 고치지 않았다. 이 브랜치를 병합하면 해결되며 그전에는 `FORCE_COLOR=0 npm run test`로 실행한다.
+  - worktree 연결과 새 경로의 CMake 캐시는 정상이다. [PL 보고서](docs/reviews/v0.1-track-a-report.md)도 갱신했다.

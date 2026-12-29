@@ -1,18 +1,21 @@
 {
-    "name": "ros-rois",
+    "name": "ros-ai-integration-system",
     "private": true,
     "license": "Apache-2.0",
     "engines": {
         "node": ">=24"
     },
-    "workspaces": ["packages/*", "apps/*"],
+    "workspaces": [
+        "packages/*",
+        "apps/*"
+    ],
     "scripts": {
         "build": "npm run build:native && npm run build:sdk",
         "build:native": "tools/with-ros.sh colcon --log-base log build --base-paths packages/native --build-base build/colcon --install-base install",
-        "build:sdk": "npm run build:addon -w @rois/sdk && npm run build -w @rois/sdk",
+        "build:sdk": "npm run build:addon -w @rais/sdk && npm run build -w @rais/sdk",
         "test": "npm run test:native && npm run test:sdk",
         "test:native": "tools/with-ros.sh colcon --log-base log test --base-paths packages/native --build-base build/colcon --install-base install --return-code-on-test-failure --event-handlers console_direct+",
-        "test:sdk": "npm test -w @rois/sdk",
+        "test:sdk": "npm test -w @rais/sdk",
         "format:cpp": "find packages/native packages/sdk/binding \\( -name '*.cpp' -o -name '*.hpp' \\) -print0 | xargs -0 clang-format -i",
         "format:cpp:check": "find packages/native packages/sdk/binding \\( -name '*.cpp' -o -name '*.hpp' \\) -print0 | xargs -0 clang-format --dry-run --Werror"
     }

@@ -1,7 +1,7 @@
 {
-    "name": "@rois/sdk",
+    "name": "@rais/sdk",
     "version": "0.0.1",
-    "description": "ROIS SDK: N-API binding of the native core and its TypeScript client",
+    "description": "RAIS SDK: N-API binding of the native core and its TypeScript client",
     "license": "Apache-2.0",
     "private": true,
     "type": "commonjs",

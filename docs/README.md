@@ -18,6 +18,7 @@ v0.1의 완료 기준은 **식별자를 `rais`로 전환하고, ROS 2 Jazzy에�
 | [디렉터리 구조](development/repository-structure.md) · [빌드와 개발 환경](development/build-environment.md) | `rais` 네이밍 규칙, 모노레포 트리(`packages/`, `apps/`, `services/`), 빌드 경계 |
 | [로드맵과 완료 기준](development/roadmap.md) · [PL 작업 배치표](development/work-allocation.md) | v0.1~v1.0 마일스톤, Main Dev(Claude Code)·Sub Dev(Codex) 스프린트별 작업 배치 |
 | [v0.1 실습 가이드](development/v0.1-implementation-guide.md) · [검증 전략](development/test-strategy.md) · [실험·벤치마크](research/experiment-benchmark.md) | 단계별 통과 기준, T01~T06 테스트 시나리오, 측정 방법 |
+| [v0.1 Track A 완료 보고서](reviews/v0.1-track-a-report.md) | 구간별 현황, 검증 결과, 명세 차이, 저장소 이름 변경 명령 |
 | [인터페이스·런타임 검토](reviews/runtime-interface-review.md) | 확인한 런타임 동작, 설계 변경안, 사용자 결정 항목 |
 | [ADR](decisions/README.md) · [설계 검토](reviews/design-review.md) · [미결 항목](reviews/open-issues.md) | 확정된 결정(ADR-001~014), 위험 및 검증 과제 |
 
