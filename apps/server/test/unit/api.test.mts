@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, test } from "node:test";
-import { REST_ROUTES, type FeatureManifest } from "@rais/contracts";
+import { STUDIO_REST_ROUTES, type FeatureManifest } from "@rais/contracts";
 import { Database } from "../../dist/storage/database.js";
 import { MetricWriter } from "../../dist/storage/metric-writer.js";
 import {
@@ -45,7 +45,7 @@ const FEATURE: FeatureManifest = {
 describe("contract", () => {
     test("every route is served", async () => {
         server = await startServer();
-        for (const [route, { method, path }] of Object.entries(REST_ROUTES)) {
+        for (const [route, { method, path }] of Object.entries(STUDIO_REST_ROUTES)) {
             const url = server.url + "/api/v1" + path.replaceAll(/\{\w+\}/g, "unknown");
             const response = await fetch(url, { method });
             const body = (await response.json()) as { message: string };

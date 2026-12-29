@@ -77,6 +77,8 @@ describe("migrations", () => {
             "jobs",
             "recordings",
             "abort_blackbox_bundles",
+            "assets",
+            "urdf_tf_reports",
         ]) {
             assert.ok(
                 tables.some((table) => table.name === name),
@@ -90,7 +92,8 @@ describe("migrations", () => {
         addSession(db, "s");
         db.close();
         const raw = new DatabaseSync(join(dataDir, "rais.sqlite"));
-        const next = { version: 2, name: "note", sql: "ALTER TABLE sessions ADD COLUMN note TEXT" };
+        const version = MIGRATIONS.length + 1;
+        const next = { version, name: "note", sql: "ALTER TABLE sessions ADD COLUMN note TEXT" };
         migrate(raw, [...MIGRATIONS, next]);
         migrate(raw, [...MIGRATIONS, next]);
         assert.deepEqual(
@@ -98,8 +101,20 @@ describe("migrations", () => {
             { id: "s", note: null },
         );
         raw.close();
-        // The older server does not know migration 2.
-        assert.throws(() => open(), /migration 2 \(note\), unknown here/);
+        // The older server does not know it.
+        assert.throws(() => open(), /migration \d+ \(note\), unknown here/);
+    });
+
+    test("a v0.2 database keeps its jobs and can get assets", () => {
+        const raw = new DatabaseSync(join(dataDir, "rais.sqlite"));
+        migrate(raw, MIGRATIONS.slice(0, 1));
+        raw.exec(`INSERT INTO jobs (id, kind, state, created_at_unix_ns)
+            VALUES ('job-1', 'RECORDING', 'SUCCEEDED', 5)`);
+        raw.close();
+        const { db } = open();
+        const job = db.get("SELECT id, output_asset_id FROM jobs")!;
+        assert.deepEqual({ ...job }, { id: "job-1", output_asset_id: null });
+        assert.equal(db.all("SELECT * FROM assets").length, 0);
     });
 
     test("a failing one leaves no trace", () => {

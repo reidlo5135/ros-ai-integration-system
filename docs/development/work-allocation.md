@@ -95,6 +95,36 @@ v0.2(Track A·Track B)가 완료됨에 따라 **R09(SCADA + 3D Digital Twin + �
 
 ---
 
+## 2.7. v0.4 상세 작업 배치 — Practical Robotics Diagnostics (UC-1 SLAM 보정 & UC-2 Nav2 Abort 원인 분석)
+
+v0.3(Studio SCADA + 3D Digital Twin + 읽기 전용 Replay + STEP→glTF + URDF/TF 검증)이 완료됨에 따라 **R11(UC-1 SLAM Map 결함 탐지·보정 추천)**과 **R12(UC-2 Nav2 Abort 근본원인 분석기 & 위험 구역 공간 인덱싱)** 및 **C++ 실시간 Localization Trust**를 구축한다.
+
+### 설계 원칙 (IEA-ARC-004 패턴 준용)
+- **실시간 초저지연 기하/신호 계산**은 `packages/native/analytics` (`rais::analytics`, C++20 + Eigen, ROS/N-API 독립 테스트 가능)에 둔다.
+- **오프라인·배치 진단 및 ML 분류**는 `services/ai/diagnostics` (Python 순수 판단 HTTP API, OpenAPI 계약)에 둔다.
+- **실행·저장·세션·승인 경계**는 `apps/server`(NestJS)가, **시각화 오버레이(결함 히트맵·위험 구역·원인 근거·파라미터 보정안 Diff)**는 `apps/web`(RAIS Studio)가 담당한다.
+
+### 작업 분할 (Codex 한도 복구 전까지는 Main Dev가 연속 진행 가능)
+- **Track A (Main Dev · Claude Code — 계약·C++ Analytics·Python 진단 코어·서버/Studio 수직 관통)**:
+  1. **`@rais/contracts` v0.4 확장** (`reidlo5135/v0.4-diagnostics` 브랜치):
+     - 세션 상세 응답에 `topics[]` 포함(v0.3 PL 리뷰 반영)
+     - Localization Trust 결과 DTO(`score`, `level`, `evidenceTags`, `scanMatchResidualM`, `summary`)
+     - **UC-1 SLAM Map 진단 API**: `POST /api/v1/diagnostics/slam-map/analyze`, `GET /api/v1/diagnostics/slam-map/:reportId` (입력: SLAM Map asset + 세션/MCAP → 출력: `defects[]` [`DRIFT`, `GHOST_OBSTACLE`, `DOUBLE_WALL`, `CORRIDOR_SKEW`], 바운딩 박스/폴리곤, 심각도, SLAM Toolbox/AMCL 파라미터 보정 패치 Diff 추천)
+     - **UC-2 Nav2 Abort 원인 분석 & 공간 위험 인덱스 API**: `POST /api/v1/diagnostics/abort/analyze`, `GET /api/v1/diagnostics/abort/:reportId`, `GET /api/v1/diagnostics/risk-zones` (입력: `bundleId` → 출력: 근본원인 분류 [`LOCALIZATION_DRIFT`, `COSTMAP_INFLATION`, `PLANNER_OSCILLATION`, `KINEMATICS_LIMIT`, `SENSOR_TF_FAULT`], 신뢰도, 근거 지표, 공간 좌표/반경 위험 구역 누적 인덱스)
+     - `services/ai` 내부 HTTP 계약 (`/v1/slam-map/analyze`, `/v1/abort/analyze`)
+  2. **C++ 실시간 분석 (`packages/native/analytics`)**:
+     - `rais::analytics` C++20 라이브러리(Eigen 활용, `core` 의존): Scan-to-Map 정합 잔차(chamfer/nearest-occupied distance), Odometry vs Pose 점프·센서 일관성 기반 **Localization Trust** 점수·근거 태그 계산 + GoogleTest 단위 시험 (`ros-with-ai` `TrustNode` 규칙 기준선과 정량 비교 가능 구조)
+  3. **Python 진단 엔진 (`services/ai/diagnostics/`)**:
+     - **UC-1 SLAM Map 보정 엔진**: Occupancy Grid + Scan/Odom/TF 궤적에서 국소/전역 drift, ghost obstacle, 벽면 이중화 탐지 + 영역 좌표 및 SLAM/AMCL 파라미터 보정 Diff 추천 (`pytest`)
+     - **UC-2 Nav2 Abort 원인 분석기 & Spatial Risk Index**: 규칙 기준선 + 경량 ML 분류기(scikit-learn 또는 순수 결정론적 학습/추론 모델, 특징 스키마·버전 고정)로 5대 근본원인 분류 + SQLite/인덱스 기반 위험 구역 클러스터링 (`pytest`)
+  4. **NestJS & RAIS Studio 통합 (`apps/server`, `apps/web`)**:
+     - 서버: SQLite 마이그레이션 3번(진단 리포트·위험 구역 테이블), `ai-bridge` 확장, 진단 API 제공
+     - Studio: 3D/2D 뷰어에 **SLAM 결함 영역 오버레이**, **Nav2 Abort 위험 구역 히트맵**, **원인 분석·파라미터 보정 Diff 패널** 추가
+- **Track B (Sub Dev · Codex — 한도 복구 시 투입: 벤치마크·시나리오 검증·마감)**:
+  - 합성/시뮬레이션 시나리오 기반 **SLAM 결함 4종 & Nav2 Abort 5대 원인 평가 스위트** (`tests/integration/v0.4/`), 오탐률·정확도·기준선 대비 정량 비교 리포트, R11·R12 및 OI-15·OI-09 갱신
+
+---
+
 ## 3. 중장기 마일스톤별 작업 배치 (v0.2 ~ v1.0)
 
 | 버전 | 목표 (유스케이스) | Main Dev (Claude Code) | Sub Dev (Codex) |

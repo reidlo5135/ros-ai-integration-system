@@ -126,6 +126,13 @@ export class RecordingService {
         return toRecordingDto(row);
     }
 
+    /** Where the bag of a READY recording is. */
+    bagPath(id: string): string {
+        const { state } = this.get(id);
+        if (state !== "READY") throw new ApiException("CONFLICT", `Recording ${id} is ${state}`);
+        return join(this.#root, id);
+    }
+
     /** Deals with what a server that ended without a shutdown left behind. */
     async recover(): Promise<void> {
         const rows = this.db.all(

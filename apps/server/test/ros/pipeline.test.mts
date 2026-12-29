@@ -2,7 +2,7 @@
 // Nav2 monitor. Run with "npm run test:ros".
 import assert from "node:assert/strict";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { after, afterEach, beforeEach, test } from "node:test";
@@ -16,25 +16,16 @@ import {
     temporaryDirectory,
     until,
 } from "../support.mts";
+import { domainId, env, startProcess, type ServerProcess } from "./server-process.mts";
 
-const domainId = Number(process.env.RAIS_TEST_DOMAIN_ID ?? 77);
-const env = {
-    ...process.env,
-    ROS_DOMAIN_ID: String(domainId),
-    ROS_AUTOMATIC_DISCOVERY_RANGE: "LOCALHOST",
-    FORCE_COLOR: "0",
-    NO_COLOR: "1",
-};
-// The SDK and the recorder of the server read this from the environment as well.
 const ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
-const MAIN = fileURLToPath(new URL("../../dist/main.js", import.meta.url));
 const PUBLISHER = join(ROOT, "build/colcon/rais/runtime/odometry_publisher");
 const TOPIC = "/rais_test/odom";
 const STATUS = "/navigate_to_pose/_action/status";
 
 const helpers: ChildProcess[] = [];
 let dataDir: string;
-let server: Awaited<ReturnType<typeof startServer>> | undefined;
+let server: ServerProcess | undefined;
 
 beforeEach(() => {
     dataDir = temporaryDirectory();
@@ -68,45 +59,22 @@ function publisher(periodUs = 20_000): ChildProcess {
     return child;
 }
 
-async function startServer(input: ServerConfigInput = {}, nav2?: object) {
-    const file = join(dataDir, "config.json");
-    writeFileSync(
-        file,
-        JSON.stringify({
-            port: 0,
-            dataDir,
-            robots: [
-                {
-                    id: "robot-1",
-                    displayName: "Robot 1",
-                    connection: {
-                        id: "profile-1",
-                        domainId,
-                        odometry: { topic: TOPIC, sourceClock: "system" },
-                        ...(nav2 ? { nav2 } : {}),
-                    },
+function startServer(input: ServerConfigInput = {}, nav2?: object) {
+    return startProcess(dataDir, {
+        robots: [
+            {
+                id: "robot-1",
+                displayName: "Robot 1",
+                connection: {
+                    id: "profile-1",
+                    domainId,
+                    odometry: { topic: TOPIC, sourceClock: "system" },
+                    ...(nav2 ? { nav2 } : {}),
                 },
-            ],
-            ...input,
-        }),
-    );
-    const child = spawn(process.execPath, [MAIN], {
-        env: { ...env, RAIS_CONFIG: file },
-        stdio: ["ignore", "pipe", "pipe"],
+            },
+        ],
+        ...input,
     });
-    let output = "";
-    child.stdout.on("data", (data) => (output += data));
-    child.stderr.on("data", (data) => (output += data));
-    const exit = new Promise<{ code: number | null; signal: string | null }>((resolve) =>
-        child.once("exit", (code, signal) => resolve({ code, signal })),
-    );
-    const listening = () => /Listening on (\S+)/.exec(output)?.[1];
-    await until("the server", () => {
-        assert.equal(child.exitCode, null, output);
-        return listening();
-    });
-    const url = listening()!;
-    return { child, exit, url, client: new Client(url), output: () => output };
 }
 
 /** Rows of a server that has ended. */

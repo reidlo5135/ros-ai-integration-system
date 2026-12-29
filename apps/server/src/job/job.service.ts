@@ -40,19 +40,7 @@ export class JobService {
 
     /** The caller must call finish() after exit. It can start its own rows in the same write(). */
     start(spec: JobSpec): JobProcess {
-        const jobId = newId("job");
-        this.db.write(() =>
-            this.db.run(
-                `INSERT INTO jobs (id, session_id, kind, state, created_at_unix_ns, input_ref)
-                 VALUES (?, ?, ?, 'QUEUED', ?, ?)`,
-                jobId,
-                spec.sessionId,
-                spec.kind,
-                nowUnixNs(),
-                spec.inputRef,
-            ),
-        );
-        this.#cancel.set(jobId, spec.cancel);
+        const jobId = this.create(spec);
         const [file, ...args] = spec.command as [string, ...string[]];
         const log = openSync(spec.logPath, "a");
         // In a process group of its own, so that Ctrl+C in the terminal reaches only the server,
@@ -64,15 +52,7 @@ export class JobService {
         });
         closeSync(log);
         if (child.pid !== undefined) {
-            const { pid } = child;
-            this.db.write(() =>
-                this.db.run(
-                    "UPDATE jobs SET state = 'RUNNING', pid = ?, started_at_unix_ns = ? WHERE id = ?",
-                    pid,
-                    nowUnixNs(),
-                    jobId,
-                ),
-            );
+            this.begin(jobId, child.pid);
         }
         let exited = false;
         const exit = new Promise<ProcessExit>((resolve) => {
@@ -96,20 +76,51 @@ export class JobService {
         };
     }
 
+    /** A job without a process. It waits as QUEUED until begin(), and needs finish() as well. */
+    create(spec: Pick<JobSpec, "kind" | "sessionId" | "inputRef" | "cancel">): string {
+        const jobId = newId("job");
+        this.db.write(() =>
+            this.db.run(
+                `INSERT INTO jobs (id, session_id, kind, state, created_at_unix_ns, input_ref)
+                 VALUES (?, ?, ?, 'QUEUED', ?, ?)`,
+                jobId,
+                spec.sessionId,
+                spec.kind,
+                nowUnixNs(),
+                spec.inputRef,
+            ),
+        );
+        this.#cancel.set(jobId, spec.cancel);
+        return jobId;
+    }
+
+    begin(jobId: string, pid: number | null = null): void {
+        this.db.write(() =>
+            this.db.run(
+                "UPDATE jobs SET state = 'RUNNING', pid = ?, started_at_unix_ns = ? WHERE id = ?",
+                pid,
+                nowUnixNs(),
+                jobId,
+            ),
+        );
+    }
+
     finish(
         jobId: string,
         state: "SUCCEEDED" | "FAILED" | "CANCELLED",
         exitCode: number | null,
         lastError: string | null,
+        outputAssetId: string | null = null,
     ): void {
         this.db.write(() =>
             this.db.run(
                 `UPDATE jobs SET state = ?, ended_at_unix_ns = ?, exit_code = ?, last_error = ?,
-                    progress = CASE ? WHEN 'SUCCEEDED' THEN 1.0 ELSE progress END WHERE id = ?`,
+                    output_asset_id = ?, progress = CASE ? WHEN 'SUCCEEDED' THEN 1.0 ELSE progress END WHERE id = ?`,
                 state,
                 nowUnixNs(),
                 exitCode,
                 lastError,
+                outputAssetId,
                 state,
                 jobId,
             ),
@@ -146,5 +157,6 @@ export function toJobDto(row: Row): RestResponse<"getJob"> {
         exitCode: row.exit_code === null ? null : Number(row.exit_code),
         lastError: row.last_error as string | null,
         inputRef: row.input_ref as string | null,
+        ...(row.kind === "CONVERSION" && { outputAssetId: row.output_asset_id as string | null }),
     };
 }

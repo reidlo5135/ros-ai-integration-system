@@ -8,7 +8,7 @@ import {
     type ExecutionContext,
     type NestInterceptor,
 } from "@nestjs/common";
-import { REST_ROUTES, type ApiError, type RestRoute } from "@rais/contracts";
+import { STUDIO_REST_ROUTES, type ApiError, type StudioRestRoute } from "@rais/contracts";
 import type { NextFunction, Request, Response } from "express";
 import { map, type Observable } from "rxjs";
 import { CONTRACT_ROUTE } from "./contract-route.js";
@@ -47,6 +47,7 @@ function toApiException(error: unknown): ApiException {
             ? error.getStatus()
             : ((error as { status?: unknown } | null)?.status ?? 500);
     if (status === 404) return new ApiException("NOT_FOUND", "No such route");
+    if (status === 413) return new ApiException("INVALID_ARGUMENT", "The request is too large");
     if (typeof status === "number" && status >= 400 && status < 500) {
         return new ApiException("INVALID_ARGUMENT", "The request could not be read");
     }
@@ -83,8 +84,9 @@ export class ApiExceptionFilter implements ExceptionFilter {
 export class ContractResponseInterceptor implements NestInterceptor {
     intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
         const route = Reflect.getMetadata(CONTRACT_ROUTE, context.getHandler()) as
-            RestRoute | undefined;
-        if (!route) return next.handle();
-        return next.handle().pipe(map((body) => REST_ROUTES[route].response.parse(body)));
+            StudioRestRoute | undefined;
+        // For binary routes the schema describes the headers, not a body.
+        if (!route || "responseEncoding" in STUDIO_REST_ROUTES[route]) return next.handle();
+        return next.handle().pipe(map((body) => STUDIO_REST_ROUTES[route].response.parse(body)));
     }
 }

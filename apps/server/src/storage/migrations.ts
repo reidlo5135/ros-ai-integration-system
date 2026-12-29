@@ -142,4 +142,34 @@ CREATE TABLE abort_blackbox_bundles (
 CREATE INDEX abort_blackbox_bundles_by_session ON abort_blackbox_bundles (session_id, id);
 `,
     },
+    {
+        version: 2,
+        name: "studio",
+        // Assets can be deleted while jobs and reports still name them, so nothing refers to them
+        // with a foreign key.
+        sql: `
+ALTER TABLE jobs ADD COLUMN output_asset_id TEXT;
+
+CREATE TABLE assets (
+    id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL CHECK (kind IN ('urdf', 'step', 'gltf', 'slam_map_yaml', 'slam_map_image',
+        'gazebo_sdf')),
+    file_name TEXT NOT NULL,
+    media_type TEXT NOT NULL,
+    size_bytes INTEGER NOT NULL CHECK (size_bytes > 0),
+    created_at_unix_ns INTEGER NOT NULL,
+    source_asset_id TEXT
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE urdf_tf_reports (
+    id TEXT PRIMARY KEY,
+    urdf_asset_id TEXT NOT NULL,
+    session_id TEXT REFERENCES sessions (id),
+    status TEXT NOT NULL CHECK (status IN ('PASS', 'WARN', 'FAIL')),
+    summary TEXT NOT NULL,
+    checked_at_unix_ns INTEGER NOT NULL,
+    issues TEXT NOT NULL
+) STRICT;
+`,
+    },
 ];

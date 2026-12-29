@@ -5,16 +5,20 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import type { INestApplication } from "@nestjs/common";
+import type { NestExpressApplication } from "@nestjs/platform-express";
 import { Test } from "@nestjs/testing";
 import {
     LiveServerMessageSchema,
     REST_API_PREFIX,
-    REST_ROUTES,
+    ReplayServerMessageSchema,
+    STUDIO_REST_ROUTES,
+    type Asset,
+    type AssetKind,
     type LiveServerMessage,
-    type RestResponse,
-    type RestRoute,
+    type ReplayServerMessage,
     type Session,
+    type StudioRestResponse,
+    type StudioRestRoute,
 } from "@rais/contracts";
 import { WebSocket } from "ws";
 import { AppModule, configureApp } from "../dist/app.module.js";
@@ -155,8 +159,11 @@ export class Client {
         this.url = url;
     }
 
-    async raw(route: RestRoute, input: RouteInput = {}): Promise<{ status: number; body: any }> {
-        const { method, path } = REST_ROUTES[route];
+    async raw(
+        route: StudioRestRoute,
+        input: RouteInput = {},
+    ): Promise<{ status: number; body: any }> {
+        const { method, path } = STUDIO_REST_ROUTES[route];
         const filled = path.replaceAll(/\{(\w+)\}/g, (_, name: string) => input.params![name]!);
         const url = new URL(REST_API_PREFIX + filled, this.url);
         for (const [key, value] of Object.entries(input.query ?? {})) {
@@ -167,15 +174,19 @@ export class Client {
             headers: { "content-type": "application/json", ...input.headers },
             ...(input.body === undefined ? {} : { body: JSON.stringify(input.body) }),
         });
-        return { status: response.status, body: await response.json() };
+        const text = await response.text();
+        return { status: response.status, body: text === "" ? undefined : JSON.parse(text) };
     }
 
-    async call<R extends RestRoute>(route: R, input: RouteInput = {}): Promise<RestResponse<R>> {
+    async call<R extends StudioRestRoute>(
+        route: R,
+        input: RouteInput = {},
+    ): Promise<StudioRestResponse<R>> {
         const { status, body } = await this.raw(route, input);
-        assert.equal(status, REST_ROUTES[route].status, JSON.stringify(body));
-        const parsed = REST_ROUTES[route].response.parse(body);
+        assert.equal(status, STUDIO_REST_ROUTES[route].status, JSON.stringify(body));
+        const parsed = STUDIO_REST_ROUTES[route].response.parse(body);
         assert.deepEqual(parsed, body);
-        return body as RestResponse<R>;
+        return body as StudioRestResponse<R>;
     }
 
     createSession(robotId = ROBOT.id, key: string = crypto.randomUUID()): Promise<Session> {
@@ -183,6 +194,35 @@ export class Client {
             body: { robotId },
             headers: { "idempotency-key": key },
         });
+    }
+
+    async upload(
+        kind: AssetKind,
+        fileName: string,
+        content: string | Uint8Array<ArrayBuffer> = "content",
+        type = "application/octet-stream",
+    ): Promise<Asset> {
+        const { status, body } = await this.uploadRaw({
+            kind,
+            file: new File([content], fileName, { type }),
+        });
+        assert.equal(status, 201, JSON.stringify(body));
+        return STUDIO_REST_ROUTES.uploadAsset.response.parse(body);
+    }
+
+    async uploadRaw(
+        parts: Record<string, string | File>,
+        headers: Record<string, string> = {},
+    ): Promise<{ status: number; body: any }> {
+        const form = new FormData();
+        for (const [name, value] of Object.entries(parts)) form.append(name, value);
+        const url = new URL(`${REST_API_PREFIX}/assets`, this.url);
+        const response = await fetch(url, { method: "POST", body: form, headers });
+        return { status: response.status, body: await response.json() };
+    }
+
+    content(assetId: string): Promise<Response> {
+        return fetch(new URL(`${REST_API_PREFIX}/assets/${assetId}/content`, this.url));
     }
 
     stopSession(sessionId: string): Promise<Session> {
@@ -243,8 +283,58 @@ export class LiveConnection {
     }
 }
 
+export class ReplayConnection {
+    readonly messages: ReplayServerMessage[] = [];
+    readonly closed: Promise<{ code: number; reason: string }>;
+    readonly socket: WebSocket;
+    private constructor(socket: WebSocket) {
+        this.socket = socket;
+        socket.on("message", (data) =>
+            this.messages.push(ReplayServerMessageSchema.parse(JSON.parse(String(data)))),
+        );
+        this.closed = new Promise((resolve) =>
+            socket.on("close", (code, reason) => resolve({ code, reason: String(reason) })),
+        );
+        socket.on("error", () => {});
+    }
+
+    static async open(url: string, options: { origin?: string } = {}): Promise<ReplayConnection> {
+        const socket = new WebSocket(`${url.replace("http", "ws")}/ws/v1/replay`, options);
+        const connection = new ReplayConnection(socket);
+        await new Promise<void>((resolve, reject) => {
+            socket.once("open", resolve);
+            socket.once("error", reject);
+        });
+        return connection;
+    }
+
+    /** Returns the first answer. */
+    async send(message: unknown): Promise<ReplayServerMessage> {
+        const count = this.messages.length;
+        this.socket.send(typeof message === "string" ? message : JSON.stringify(message));
+        await until("an answer", () => this.messages.length > count);
+        return this.messages[count]!;
+    }
+
+    subscribe(replayId: string): Promise<ReplayServerMessage> {
+        return this.send({
+            schemaVersion: 1,
+            type: "replay.subscribe",
+            requestId: "r-1",
+            replayId,
+        });
+    }
+
+    of<T extends ReplayServerMessage["type"]>(type: T) {
+        return this.messages.filter(
+            (message): message is Extract<ReplayServerMessage, { type: T }> =>
+                message.type === type,
+        );
+    }
+}
+
 export interface TestServer {
-    app: INestApplication;
+    app: NestExpressApplication;
     client: Client;
     url: string;
     config: ServerConfig;
@@ -276,7 +366,7 @@ export async function startServer(
         .overrideProvider(SDK_FACTORY)
         .useValue(options.createSdk ?? createFake)
         .compile();
-    const app = module.createNestApplication({ logger: false });
+    const app = module.createNestApplication<NestExpressApplication>({ logger: false });
     configureApp(app, config);
     await app.listen(0, "127.0.0.1");
     const url = await app.getUrl();

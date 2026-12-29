@@ -91,7 +91,7 @@ v0.2 REST·WebSocket·SQLite 모델·Feature 매니페스트는 `IMPLEMENTED` �
 | --- | --- |
 | `GET /api/v1/sessions/{sessionId}/replay/info` | `sessionId`와 `recordings`를 반환한다. 각 `READY` MCAP의 `recordingId`, `range`, `topics`(ID·이름·메시지 타입·건수), `messageCount`, `durationNs`를 제공한다. 빈 bag은 `range: null`, 건수 0, `durationNs: "0"`이다. |
 | `POST /api/v1/sessions/{sessionId}/replay/runs` | `{ recordingId, startAtUnixNs?, speed? }`를 받아 201과 `ReplayRun`을 반환한다. 비어 있지 않은 해당 세션의 `READY` 기록에서 시작한다. 시작 시각 기본값은 범위 시작, 배속 기본값은 1이며 초기 상태는 `PAUSED`, `epoch`는 0이다. |
-| `POST /api/v1/replay/{replayId}/control` | `{ action: "play" }`, `{ action: "pause" }`, `{ action: "seek", unixNs }`, `{ action: "speed", speed }` 중 하나를 받아 200과 갱신된 `ReplayRun`을 반환한다. `speed`는 0.25~8.0이고 seek는 기록 범위 `[from, to)` 안에서 허용한다. |
+| `POST /api/v1/replay/{replayId}/control` | `{ action: "play" }`, `{ action: "pause" }`, `{ action: "seek", unixNs }`, `{ action: "speed", speed }` 중 하나를 받아 200과 갱신된 `ReplayRun`을 반환한다. `speed`는 0.25~8.0이고 seek는 기록 범위 `[from, to)` 안에서 허용한다. `ENDED`에서 `play`는 409 `CONFLICT`이므로 먼저 seek한다. `ENDED`에서 seek하면 `PAUSED`가 되고, `PLAYING`에서 seek하면 새 `epoch`로 계속 재생한다. |
 | `DELETE /api/v1/replay/{replayId}` | run을 해제하고 본문 없이 204를 반환한다. MCAP은 보존한다. |
 | `GET /api/v1/sessions/{sessionId}/replay/frames` | 필수 `recordingId`, `from`, `to`와 선택 `topicId`, `kind`, `limit`, `cursor`로 `[from, to)`를 읽는다. `{ recordingId, range, items, nextCursor }`를 반환한다. `range`는 이 페이지에 적용된 조회 구간이다. |
 
@@ -113,7 +113,7 @@ Asset 종류는 `urdf`, `step`, `gltf`, `slam_map_yaml`, `slam_map_image`, `gaze
 
 | 메서드·경로 | 요청과 응답 |
 | --- | --- |
-| `POST /api/v1/assets` | `multipart/form-data`의 `kind`와 `file` 파트를 받아 201과 `Asset`을 반환한다. Zod 요청 스키마는 파싱 후의 `kind`와 `file: { fileName, mediaType, sizeBytes }`를 검증한다. 파일 바이트는 multipart 파트로 전달한다. |
+| `POST /api/v1/assets` | `multipart/form-data`의 `kind`와 `file` 파트를 받아 201과 `Asset`을 반환한다. Zod 요청 스키마는 파싱 후의 `kind`와 `file: { fileName, mediaType, sizeBytes }`를 검증한다. 파일 바이트는 multipart 파트로 전달한다. `step`은 AI 엔진의 변환 한도와 같은 32 MiB(33,554,432 bytes)까지 받는다. 이를 넘거나 서버의 일반 파일 한도를 넘으면 400 `INVALID_ARGUMENT`다. |
 | `GET /api/v1/assets` · `GET /api/v1/assets/{assetId}` | 목록은 `kind`, `sourceAssetId`, 공통 페이징을 지원한다. 상세는 하나의 `Asset`이다. |
 | `GET /api/v1/assets/{assetId}/content` | 200과 원본 파일 바이트를 스트리밍한다. 라우트의 응답 스키마는 HTTP `content-type`·`content-length` 헤더를 검증한다. `content-length`는 바이트 수의 10진 문자열이다. |
 | `DELETE /api/v1/assets/{assetId}` | 삭제에 성공하면 본문 없이 204를 반환한다. 사용 중이라 삭제할 수 없으면 409다. |

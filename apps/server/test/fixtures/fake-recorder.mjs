@@ -1,5 +1,5 @@
 // Stands in for "ros2 bag record". Usage: fake-recorder.mjs <mode> [recorder arguments]
-// modes: ok, hang (ignores SIGINT), crash (ends by itself), broken (leaves no metadata)
+// modes: ok, long (200 messages per topic, 10 ms apart, see fake-reader.mjs), hang (ignores SIGINT), crash (ends by itself), broken (leaves no metadata)
 import { mkdirSync, writeFileSync, appendFileSync } from "node:fs";
 import { basename, join } from "node:path";
 
@@ -13,6 +13,10 @@ const start = BigInt(Date.now()) * 1_000_000n + 331n; // more digits than a numb
 mkdirSync(directory);
 writeFileSync(join(directory, file), magic);
 
+const count = mode === "long" ? 200 : 7;
+const duration = mode === "long" ? 1_990_000_000 : 1_000;
+const recorded = mode === "long" ? topics : topics.slice(0, 1);
+
 function finish() {
     if (mode === "hang") return;
     if (mode !== "broken") {
@@ -23,15 +27,19 @@ function finish() {
   version: 9
   storage_identifier: mcap
   duration:
-    nanoseconds: 1000
+    nanoseconds: ${duration}
   starting_time:
     nanoseconds_since_epoch: ${start}
-  message_count: 7
+  message_count: ${count * recorded.length}
   topics_with_message_count:
-    - topic_metadata:
-        name: ${topics[0]}
-        type: nav_msgs/msg/Odometry
-      message_count: 7
+${recorded
+    .map(
+        (name) => `    - topic_metadata:
+        name: ${name}
+        type: unused
+      message_count: ${count}`,
+    )
+    .join("\n")}
   relative_file_paths:
     - ${file}
 `,

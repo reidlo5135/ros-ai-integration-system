@@ -1,16 +1,19 @@
 import "reflect-metadata";
-import { Logger, type INestApplication } from "@nestjs/common";
+import { Logger } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
+import type { NestExpressApplication } from "@nestjs/platform-express";
 import { AppModule, configureApp } from "./app.module.js";
 import { errorMessage } from "./common/errors.js";
 import { loadConfig } from "./config.js";
 
 const logger = new Logger("Main");
-let app: INestApplication | undefined;
+let app: NestExpressApplication | undefined;
 try {
     const config = loadConfig();
     // By default Nest ends the process itself, and nothing that was started could be stopped.
-    app = await NestFactory.create(AppModule.register(config), { abortOnError: false });
+    app = await NestFactory.create<NestExpressApplication>(AppModule.register(config), {
+        abortOnError: false,
+    });
     configureApp(app, config);
     await app.listen(config.port, config.host);
     logger.log(`Listening on ${await app.getUrl()}`);

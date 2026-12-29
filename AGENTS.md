@@ -351,3 +351,25 @@
   - 기존 v0.2 서버는 `REST_ROUTES`의 19개 경로를 그대로 사용한다. `STUDIO_REST_ROUTES`는 기존 경로와 신규 14개를 함께 제공한다. Replay는 기록 시각과 seek epoch를 사용하며, Python CAD 변환에는 공유 staging 키, URDF/TF 검증에는 해석한 XML과 관측 데이터를 전달한다. [v0.3 계약](docs/specification/service-contracts.md#v03-replay)
   - `npm run build -w @rais/contracts`, `npm test -w @rais/contracts` 52/52, `npm run test:server` 58/58 통과. 전체 `docs/`와 `AGENTS.md` 상대 링크·앵커 오류는 0건이다.
   - `main`과 `origin/main`은 v0.2 종료 커밋 `b22b126`이다. v0.3 계약은 `reidlo5135/v0.3-studio`에 로컬 커밋하고 푸시는 보류했다. 2단계에서 Studio·서버와 Python HTTP 서비스가 이 계약을 사용하며, 실제 MCAP 재생·운영 ROS Domain 무발행·STEP 변환·URDF/TF 엔진은 통합 시험에서 검증한다.
+
+- [Claude Code] - v0.3 Track A(`apps/server` 확장, `apps/web` 신규)를 끝까지 구현했다. 변경은 `reidlo5135/v0.3-studio`의 워킹 트리에 있으며 커밋·푸시는 하지 않았다.
+  - 생성·수정한 파일: `apps/server/**`([README](apps/server/README.md)), `apps/web/**`([README](apps/web/README.md)), [보고서](docs/reviews/v0.3-track-a-report.md), 루트 `package.json`의 `build:web`·`test:web`, `package-lock.json`, 이 기록이다. `packages/**`, `services/ai/**`, `tests/integration/**`는 바꾸지 않았다.
+  - 서버에 `replay`, `asset`, `ai-bridge`와 SQLite 마이그레이션 2번을 추가해 계약의 33개 경로와 `/ws/v1/replay`를 제공한다. Studio는 SCADA 대시보드, 3D/2D 뷰어(URDF·glTF·SLAM Map·SDF), 재생 타임라인, 블랙박스, URDF/TF 패널과 이슈 강조를 제공한다.
+  - **가짜 구성 요소 시험**: 서버 99/99, Studio 66/66. `vite build`는 성공했고 JS는 gzip 기준 약 364 kB다.
+  - **실제 ROS 시험**: `test:server:ros`가 CycloneDDS 11/11, Fast DDS 11/11 통과했다. 가짜 구성 요소 시험과 합치지 않는다.
+  - **Replay 비발행**: 두 RMW에서 관찰 노드가 Live의 노드와 메시지는 봤고, 재생 중에는 노드·publisher·메시지가 모두 0이었다. 재생 중 UDP 소켓은 0개, bag의 SHA-256은 그대로였다.
+  - **회귀와 통합**: contracts 52/52, Feature Pack 각 3/3, v0.2 통합 시험 두 RMW 각 7/7, 현재 트리의 Track B v0.3 통합 시험 두 RMW 각 2/2가 통과했다.
+  - **브라우저**: headless Chrome에서 실제 서버·AI 엔진과 연결해 업로드, STEP 변환, 재생, 검증, 강조를 확인했다. 정지 상태에서는 다시 그리지 않고, 모델을 12번 켜고 꺼도 GPU 자원이 늘지 않았다.
+  - Track B 주의: 두 서비스가 같은 `RAIS_AI_STAGING_DIR`을 써야 하고 서버가 `job-*` 폴더를 지운다. `ENDED`에서 `play`는 409, 느린 Replay 클라이언트는 1013이다. 나머지는 [연동 주의사항](docs/reviews/v0.3-track-a-report.md#track-b-연동-주의사항)에 있다.
+  - 미결 사항: Live 계약에 TF와 `topicId` 조회가 없고, STEP 크기 한도가 서버(256 MiB)와 AI 엔진(32 MiB)에서 다르다. 인증이 없으며 실제 로봇, 긴 기록, 큰 모델은 확인하지 않았다. 다음 작업은 [PL 확인 항목 6개](docs/reviews/v0.3-track-a-report.md#pl-확인이-필요한-항목)의 검토와 사용자의 커밋 승인이다.
+
+- [Antigravity] - v0.3 Track A 및 Codex가 한도 도달 직전까지 구현한 Track B(`services/ai`, `tests/integration/v0.3`, R09·R10·OI-08·12·14)를 교차 리뷰하고 통과 처리했다. **v0.4(Practical Robotics Diagnostics: UC-1 SLAM 보정 & UC-2 Nav2 Abort 원인 분석)** 작업 배치를 [PL 작업 배치표](docs/development/work-allocation.md#27-v04-상세-작업-배치--practical-robotics-diagnostics-uc-1-slam-보정--uc-2-nav2-abort-원인-분석)에 추가했다.
+  - 확인 결과: Track A(서버 99/99, Studio 66/66, ROS+MCAP 양 RMW 각 11/11, Replay ROS publish 0, headless Chrome E2E·GPU 누수 0) + Track B(`services/ai` pytest 24 passed / 4 OCP-venv skipped, v0.3 통합 양 RMW 2/2, AI 계약 1/1, Studio Asset 3/3, R09·R10·OI-08·12·14 갱신 완료, 49개 Markdown·468개 링크 오류 0건).
+  - PL 판정 6건: ① Live TF는 v0.4+ 이월, ② 세션 응답 `topics[]` 추가는 v0.4 계약에 반영, ③ URDF 메시 glTF/상자 fallback 유지, ④ STEP 업로드 상한은 서버에서 AI 엔진과 동일하게 32 MiB로 조기 차단, ⑤ 로컬 전용 무인증 유지, ⑥ Replay `ENDED`→`play` 409 명세 반영.
+  - 다음 작업: Codex 한도 제한에 따라 Main Dev(Claude Code)가 v0.3 잔여 정리(STEP 32 MiB 정렬·`ENDED` 409 명세 반영·분할 커밋·`main` 병합·푸시)를 마무리한 뒤, 바로 `reidlo5135/v0.4-diagnostics`에서 v0.4 Track A를 연속 착수한다. Codex는 한도 복구 시 v0.4 Track B(정량 평가·오탐 벤치마크·문서 마감)로 투입한다.
+
+- [Claude Code] - PL 판정을 반영해 v0.3을 마감하고 `main`에 병합했다. Codex의 한도 제한에 따라 Track B 산출물도 함께 커밋했다.
+  - 서버는 32 MiB(`assets.maxStepBytes`)를 넘는 STEP 업로드를 400 `INVALID_ARGUMENT`로 거부한다. [서비스 계약](docs/specification/service-contracts.md)에 STEP 한도와 `ENDED`에서 `play`의 409를 적었다.
+  - 커밋은 둘로 나눴다. Codex가 작성한 `services/ai`, `tests/integration/v0.3`, R09·R10, OI 갱신이 첫 번째이고 Track A와 PL 마감이 두 번째다. 사용자가 병합과 `origin/main` 푸시를 승인했다.
+  - 커밋 전에 서버 100/100, Studio 66/66, `services/ai` pytest 28/28(CAD 포함), v0.3 통합 시험 두 RMW 각 2/2, 문서 링크 오류 0건을 확인했다.
+  - 다음 작업은 `reidlo5135/v0.4-diagnostics`의 v0.4 Track A다.

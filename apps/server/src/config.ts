@@ -97,6 +97,36 @@ export const ServerConfigSchema = z.strictObject({
             stopTimeoutMs: z.int().min(1).default(10_000),
         })
         .prefault({}),
+    replay: z
+        .strictObject({
+            /** Reads a bag and never touches the ROS graph, see ros/mcap_reader.py. */
+            readerCommand: CommandSchema.optional(),
+            requestTimeoutMs: z.int().min(1).default(30_000),
+            maxRuns: z.int().min(1).default(8),
+            /** A run that nobody watches or controls is deleted after this time. */
+            idleTimeoutMs: z.int().min(1).default(600_000),
+            /** A client with more unsent bytes than this is disconnected. */
+            highWaterBytes: z.int().min(1).default(4_194_304),
+        })
+        .prefault({}),
+    assets: z
+        .strictObject({
+            maxFileBytes: z.int().min(1).default(268_435_456),
+            /** The limit of services/ai. A larger STEP file could be stored but never converted. */
+            maxStepBytes: z.int().min(1).default(33_554_432),
+        })
+        .prefault({}),
+    ai: z
+        .strictObject({
+            url: z.url({ protocol: /^https?$/ }).default("http://127.0.0.1:8000"),
+            /** The directory shared with services/ai. By default "staging" in dataDir. */
+            stagingDir: z.string().min(1).optional(),
+            requestTimeoutMs: z.int().min(1).default(30_000),
+            conversionTimeoutMs: z.int().min(1).default(600_000),
+        })
+        .prefault({}),
+    /** The built @rais/web (apps/web/dist). Without it the server has only the API. */
+    webDir: z.string().min(1).optional(),
     blackbox: z
         .strictObject({
             /** Used when the robot's feature declares no trigger rule. */
@@ -126,7 +156,10 @@ export function parseConfig(input: unknown): ServerConfig {
     return result.data;
 }
 
-/** Reads the file named by RAIS_CONFIG. RAIS_HOST, RAIS_PORT and RAIS_DATA_DIR override it. */
+/**
+ * Reads the file named by RAIS_CONFIG. These variables override it: RAIS_HOST, RAIS_PORT,
+ * RAIS_DATA_DIR, RAIS_AI_URL, RAIS_AI_STAGING_DIR and RAIS_WEB_DIR.
+ */
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     let base = process.cwd();
     let input: Record<string, unknown> = {};
@@ -137,10 +170,16 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     }
     if (env.RAIS_HOST) input.host = env.RAIS_HOST;
     if (env.RAIS_PORT) input.port = Number(env.RAIS_PORT);
+    if (env.RAIS_AI_URL) input.ai = { ...(input.ai as object | undefined), url: env.RAIS_AI_URL };
     const config = parseConfig(input);
+    // A path in the file is relative to the file, one in a variable to the working directory.
+    const path = (variable: string | undefined, value: string | undefined) =>
+        variable ? resolve(variable) : value && resolve(base, value);
     return {
         ...config,
-        dataDir: env.RAIS_DATA_DIR ? resolve(env.RAIS_DATA_DIR) : resolve(base, config.dataDir),
+        dataDir: path(env.RAIS_DATA_DIR, config.dataDir)!,
+        ai: { ...config.ai, stagingDir: path(env.RAIS_AI_STAGING_DIR, config.ai.stagingDir) },
+        webDir: path(env.RAIS_WEB_DIR, config.webDir),
         // Anything that does not look like a path stays a package name.
         features: config.features.map((entry) =>
             entry.startsWith(".") || isAbsolute(entry) ? resolve(base, entry) : entry,

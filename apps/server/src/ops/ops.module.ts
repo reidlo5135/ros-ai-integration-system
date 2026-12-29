@@ -17,6 +17,8 @@ import { BlackboxService } from "../blackbox/blackbox.service.js";
 import { ApiException } from "../common/errors.js";
 import { nowUnixNs } from "../common/ids.js";
 import { SERVER_CONFIG, type ServerConfig } from "../config.js";
+import { ReplayModule } from "../replay/replay.module.js";
+import { ReplayService } from "../replay/replay.service.js";
 import { SessionModule } from "../session/session.module.js";
 import { SessionService } from "../session/session.service.js";
 import { Database } from "../storage/database.js";
@@ -67,6 +69,7 @@ export class OpsController {
         private readonly sessions: SessionService,
         private readonly streaming: StreamingService,
         private readonly blackbox: BlackboxService,
+        private readonly replay: ReplayService,
         private readonly eventLoop: EventLoopMonitor,
         @Inject(SERVER_CONFIG) private readonly config: ServerConfig,
     ) {}
@@ -77,6 +80,7 @@ export class OpsController {
             eventLoopDelay: this.eventLoop.read(false),
             writer: this.writer.diagnostics(),
             streaming: this.streaming.diagnostics(),
+            replay: this.replay.diagnostics(),
             session: this.sessions.diagnostics(),
         };
     }
@@ -110,7 +114,7 @@ export class OpsController {
 }
 
 @Module({
-    imports: [SessionModule, StreamingModule, BlackboxModule],
+    imports: [SessionModule, StreamingModule, BlackboxModule, ReplayModule],
     controllers: [OpsController],
     providers: [EventLoopMonitor],
 })
