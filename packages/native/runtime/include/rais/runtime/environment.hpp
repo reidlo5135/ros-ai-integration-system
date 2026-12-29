@@ -1,13 +1,13 @@
-#ifndef ROIS__RUNTIME__ENVIRONMENT_HPP_
-#define ROIS__RUNTIME__ENVIRONMENT_HPP_
+#ifndef RAIS__RUNTIME__ENVIRONMENT_HPP_
+#define RAIS__RUNTIME__ENVIRONMENT_HPP_
 
 #include <string>
 
-namespace rois::runtime
+namespace rais::runtime
 {
 // The RMW in use, such as "rmw_cyclonedds_cpp". Loads the RMW library if it is not loaded yet and
 // throws std::runtime_error if that fails.
 std::string rmw_implementation();
-}  // namespace rois::runtime
+}  // namespace rais::runtime
 
-#endif  // ROIS__RUNTIME__ENVIRONMENT_HPP_
+#endif  // RAIS__RUNTIME__ENVIRONMENT_HPP_

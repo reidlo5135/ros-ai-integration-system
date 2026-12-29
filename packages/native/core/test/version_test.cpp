@@ -1,8 +1,8 @@
-#include "rois/core/version.hpp"
+#include "rais/core/version.hpp"
 
 #include <gtest/gtest.h>
 
 TEST(Version, IsSet)
 {
-  EXPECT_STRNE(rois::core::VERSION, "");
+  EXPECT_STRNE(rais::core::VERSION, "");
 }

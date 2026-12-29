@@ -1,4 +1,4 @@
-#include "rois/runtime/runtime.hpp"
+#include "rais/runtime/runtime.hpp"
 
 #include <gtest/gtest.h>
 
@@ -9,21 +9,21 @@
 #include "test_support.hpp"
 
 using namespace std::chrono_literals;
-using rois::runtime::Runtime;
+using rais::runtime::Runtime;
+using rais::runtime::RuntimeOptions;
 using test_support::Watchdog;
 
 namespace
 {
-// The only place to change when the constructor takes RuntimeOptions.
 Runtime make_runtime()
 {
-  return Runtime();
+  return Runtime(RuntimeOptions(test_support::DOMAIN_ID, "rais_sdk"));
 }
 
 class RuntimeTest : public testing::Test
 {
 protected:
-  // Runtime reads this variable until it takes the domain ID as an option.
+  // Protects the domain of a real robot if Runtime ignores its domain option.
   static void SetUpTestSuite()
   {
     setenv("ROS_DOMAIN_ID", std::to_string(test_support::DOMAIN_ID).c_str(), 1);
@@ -75,7 +75,7 @@ TEST_F(RuntimeTest, ExecutorHandlesRequests)
   Watchdog watchdog(20s);
   Runtime runtime = make_runtime();
   runtime.start();
-  EXPECT_TRUE(test_support::answers_requests("rois_sdk", test_support::DOMAIN_ID))
+  EXPECT_TRUE(test_support::answers_requests("rais_sdk", test_support::DOMAIN_ID))
     << "no answer: is the executor spinning?";
 }
 
@@ -86,6 +86,6 @@ TEST_F(RuntimeTest, SecondStartIsRejected)
   Runtime runtime = make_runtime();
   runtime.start();
   EXPECT_ANY_THROW(runtime.start());
-  EXPECT_TRUE(test_support::answers_requests("rois_sdk", test_support::DOMAIN_ID))
+  EXPECT_TRUE(test_support::answers_requests("rais_sdk", test_support::DOMAIN_ID))
     << "the rejected start() must leave the running executor alone";
 }

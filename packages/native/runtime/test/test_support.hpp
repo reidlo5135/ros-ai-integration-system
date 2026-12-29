@@ -16,8 +16,12 @@
 
 namespace test_support
 {
-// Keeps test nodes away from the domain of a real robot.
-inline constexpr std::size_t DOMAIN_ID = 77;
+// Keeps test nodes away from the domain of a real robot. Runs that overlap, such as one per RMW,
+// need different domains because they would answer each other: set RAIS_TEST_DOMAIN_ID.
+inline const std::size_t DOMAIN_ID = [] {
+  const char * value = std::getenv("RAIS_TEST_DOMAIN_ID");
+  return value == nullptr ? std::size_t{77} : static_cast<std::size_t>(std::stoul(value));
+}();
 
 // A join() that never returns cannot be cancelled, so a hang ends the whole test process.
 class Watchdog

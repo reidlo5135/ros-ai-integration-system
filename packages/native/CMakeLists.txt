@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(rois VERSION 0.0.1 LANGUAGES C CXX)
+project(rais VERSION 0.0.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -18,8 +18,8 @@ endif()
 add_subdirectory(core)
 add_subdirectory(runtime)
 
-# Consumers use find_package(rois), then rois::core and rois::runtime. The dependencies are what
+# Consumers use find_package(rais), then rais::core and rais::runtime. The dependencies are what
 # they need to link the static runtime.
-ament_export_targets(rois_targets NAMESPACE rois::)
+ament_export_targets(rais_targets NAMESPACE rais::)
 ament_export_dependencies(rclcpp nav_msgs rmw_implementation)
 ament_package()

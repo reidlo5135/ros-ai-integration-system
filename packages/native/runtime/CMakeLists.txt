@@ -8,10 +8,12 @@ find_package(rmw_implementation REQUIRED)
 set(SOURCES
   src/runtime.cpp
   src/environment.cpp
+  src/ros_mapper.cpp
+  src/subscription_state.cpp
 )
 add_library(${MODULE_NAME} STATIC ${SOURCES})
-# Installed as librois_runtime.a: a bare libruntime.a could clash with another package.
-set_target_properties(${MODULE_NAME} PROPERTIES OUTPUT_NAME rois_${MODULE_NAME})
+# Installed as librais_runtime.a: a bare libruntime.a could clash with another package.
+set_target_properties(${MODULE_NAME} PROPERTIES OUTPUT_NAME rais_${MODULE_NAME})
 target_include_directories(${MODULE_NAME}
   PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
@@ -26,16 +28,24 @@ target_link_libraries(${MODULE_NAME}
     rmw_implementation::rmw_implementation)
 
 install(DIRECTORY include/ DESTINATION include)
-install(TARGETS ${MODULE_NAME} EXPORT rois_targets ARCHIVE DESTINATION lib)
+install(TARGETS ${MODULE_NAME} EXPORT rais_targets ARCHIVE DESTINATION lib)
 
 if(BUILD_TESTING)
   set(TEST_SOURCES
     test/runtime_test.cpp
     test/environment_test.cpp
-    # Enable after RuntimeOptions, diagnostics() and src/runtime_impl.hpp exist.
-    # test/runtime_state_test.cpp
+    test/runtime_state_test.cpp
+    test/ros_mapper_test.cpp
+    test/subscription_test.cpp
   )
-  ament_add_gtest(${MODULE_NAME}_test ${TEST_SOURCES})
+  # Test nodes stay on this host.
+  ament_add_gtest(${MODULE_NAME}_test ${TEST_SOURCES}
+    ENV ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST)
   target_include_directories(${MODULE_NAME}_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-  target_link_libraries(${MODULE_NAME}_test ${MODULE_NAME} rclcpp::rclcpp)
+  target_link_libraries(${MODULE_NAME}_test
+    ${MODULE_NAME} rclcpp::rclcpp nav_msgs::nav_msgs)
+
+  # Publishes known values for the Node tests of packages/sdk. Not installed.
+  add_executable(odometry_publisher test/odometry_publisher.cpp)
+  target_link_libraries(odometry_publisher PRIVATE rclcpp::rclcpp nav_msgs::nav_msgs)
 endif()

@@ -1,11 +1,11 @@
-#include "rois/runtime/environment.hpp"
+#include "rais/runtime/environment.hpp"
 
 #include <rmw/error_handling.h>
 #include <rmw/rmw.h>
 
 #include <stdexcept>
 
-namespace rois::runtime
+namespace rais::runtime
 {
 std::string rmw_implementation()
 {
@@ -17,4 +17,4 @@ std::string rmw_implementation()
   }
   return identifier;
 }
-}  // namespace rois::runtime
+}  // namespace rais::runtime
