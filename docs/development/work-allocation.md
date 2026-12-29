@@ -1,0 +1,85 @@
+# RAIS PL 작업 배치표
+
+[문서 홈](../README.md) · [로드맵](roadmap.md) · [디렉터리 구조](repository-structure.md) · [검증 전략](test-strategy.md)
+
+2026-12-29 기준 · [ADR-014](../decisions/ADR-014-rais-rebrand-and-ai-architecture.md) 반영
+
+## 1. 팀 구성, 네이밍 기준 및 실행 방식
+
+| 역할 | 담당 | 핵심 책임 |
+| --- | --- | --- |
+| **Product Owner / Architect** | 사용자 | 최종 방향·우선순위 확정, 원격 저장소·디렉터리명 변경 및 커밋/푸시 승인, 최종 리뷰 |
+| **PL (Project Lead)** | Antigravity | 전체 아키텍처·로드맵·ADR·계약 관리, 연속 실행 트랙 설계, 산출물 교차 리뷰, 미결 항목(OI) 추적 |
+| **Main Dev** | **Claude Code** | **연속 돌파 트랙(Track A)**: v0.1 Native Core·Runtime·N-API 바인딩 수직 관통 구현 후, v0.2~v1.0 코어 백엔드·3D/SCADA 코어·AI/MCP 핵심 연속 구현 |
+| **Sub Dev** | **Codex** | **병렬 검증·확장 트랙(Track B)**: TypeScript Client, 제어된 ROS Publisher Fixture, Node PoC, 통합/부하/양 RMW 자동화 테스트, 계약·문서·Feature Pack 확장 |
+
+### 네이밍 기준 (`USER_CONFIRMED`)
+- **Git 원격 저장소 및 로컬 루트 디렉터리**: `ros-ai-integration-system`
+- **코드·패키지·네임스페이스 레벨**: `rais` (`rais::core`, `rais::runtime`, `librais_runtime.a`, `rais.node`, `@rais/sdk`, `rais_sdk`, `/rais_test/odom`)
+
+### 연속 실행 및 충돌 방지 규칙
+1. **단계별 대기 없이 연속 진행**: Main Dev(Claude Code)는 Sprint마다 멈추지 않고 **Track A 전체를 수직으로 쭉 돌파**한다. 각 체크포인트(빌드·테스트 통과)만 커밋 전 단위로 검증하며 다음 단계로 즉시 이어간다.
+2. **소유 경계 분리**: Main Dev는 `packages/native/**` + `packages/sdk/CMakeLists.txt` + `packages/sdk/binding/**`를 주도하고, Sub Dev는 `packages/sdk/src/**` + `packages/sdk/test/**` + `tests/integration/**` + `examples/**` + 명세/검증 문서를 주도한다. 단, Main Dev가 `npm run build && npm run test`를 끊김 없이 통과시키기 위해 필요한 루트/SDK `package.json` 및 `native.ts`의 최소 `rais` 전환·바인딩 연결은 선반영할 수 있다(변경 내역은 [AGENTS.md](../../AGENTS.md)에 명시).
+3. **완료 증거 필수**: 모든 작업은 빌드 + 테스트 실행 결과(통과/실패 수, CycloneDDS·Fast DDS 결과)를 [AGENTS.md](../../AGENTS.md)에 기록한다.
+
+---
+
+## 2. v0.1 연속 작업 배치 (Track A / Track B)
+
+### Track A · Main Dev (Claude Code) — v0.1 Native + N-API 수직 관통 (무중단 연속 실행)
+
+단계마다 멈추지 않고 아래 1 → 5를 순서대로 연속 구현·검증한다.
+
+| 구간 | 소유 파일 | 연속 구현 내용 | 체크포인트 검증 |
+| --- | --- | --- | --- |
+| **A-0. `rais` 리브랜딩** | `packages/native/**`, `packages/sdk/CMakeLists.txt`, `packages/sdk/binding/**`, (필요 시 `package.json`, `packages/sdk/package.json`, `packages/sdk/src/native.ts`, `addon.test.mts`) | `rois` → `rais` 전환 (`package.xml` `<name>rais</name>`, `project(rais)`, `include/rais/`, `RAIS__*`, `rais::core`·`rais::runtime`, `librais_runtime.a`, `rais.node`, `@rais/sdk`, `rais_sdk`, 루트 `package.json` `"name": "ros-ai-integration-system"`). GitHub 원격 저장소명·로컬 폴더명 변경은 사용자 안내 또는 승인 시 수행 | `npm run build` & `npm run test` 통과, `nm -D` 심볼 2개, `format:cpp:check` 통과 |
+| **A-1. `core` + T01 완료** | `packages/native/core/**`, `packages/native/runtime/**` | 1. `core/include/rais/core/`: `diagnostics.hpp`(`RuntimeState`, `Diagnostics`), `types.hpp`(`TopicInfo`, `SubscriptionSpec`, `QosProfile`, `OdometrySample`, `ErrorCode`), `bounded_queue.hpp`(고정 용량, drop-new, `drain_all`, 최고점유·손실 카운터) + `core/test/bounded_queue_test.cpp`<br>2. `runtime/src/runtime_impl.hpp` 분리, `RuntimeOptions`(`domain_id`, `node_name`), `InitOptions`(`shutdown_on_signal=false`, `set_domain_id`), `FAILED` 전이·`last_error`·`diagnostics()`<br>3. `runtime/CMakeLists.txt`에서 `runtime_state_test.cpp` 활성화 | `core_test` + `runtime_test` + `runtime_state_test` (11개+) CycloneDDS & Fast DDS 통과 (**T01 완료**) |
+| **A-2. 구독·디스커버리·QoS (T02, T03)** | `packages/native/runtime/**` | 1. `list_topics()` (ROS graph 스냅숏)<br>2. `RosMapper` (`nav_msgs/msg/Odometry` → `core::OdometrySample`, `received_unix_ns`·`received_mono_ns`, 문자열 길이 초과 거부 카운트)<br>3. `SubscriptionState` (구독 ID, 순번 1~, `shared_ptr` unsubscribe gate, matched publisher 수·incompatible QoS 이벤트 → `diagnostics()`)<br>4. `subscribe_odometry()` / `unsubscribe()` + T02·T03 C++ 통합 테스트 | T02·T03 C++ 테스트 양 RMW 통과 |
+| **A-3. N-API 바인딩 (T04 경계, T05 기반)** | `packages/sdk/binding/**`, `packages/sdk/CMakeLists.txt` | 1. `RuntimeWrap`(`Napi::ObjectWrap`): `createSdk`, `listTopics`, `subscribeOdometry`, `unsubscribe`, `diagnostics`, `onFailure`, `stop`<br>2. `BoundedQueue` + `Napi::ThreadSafeFunction`(구독당 대기 호출 최대 1개, JS 스레드 `drain_all`, 콜백 내 `stop` 안전 처리)<br>3. `OdometrySample` → JS 객체(`BigInt` ns, `NaN`/무한대 보존), C++ 예외 → `code` 포함 JS `Error`<br>4. `exports.map` 심볼 2개 유지 | `npm run build:sdk` 통과, `nm -D` 심볼 2개 유지 |
+| **A-4. 동시성·종료 안정화 (T06)** | `packages/native/**`, `packages/sdk/binding/**` | 수신 중 `stop`, `onSample` 콜백 내 `stop`, 연속 `stop`, `SIGTERM`/Ctrl+C, JS 스레드 블로킹 과부하 안정화 + C++ Sanitizer(ASan/UBSan) 별도 빌드 확인 | segfault/abort/스레드 누수 0건, 양 RMW 통과 |
+
+---
+
+### Track B · Sub Dev (Codex) — TypeScript Client, Fixture, 통합/부하 검증 & 문서 마감
+
+Track A와 파일 충돌 없이 병렬로 진행하며, A-3 완료 시점에 실제 `rais.node`와 결합해 v0.1을 최종 마감한다.
+
+| 구간 | 소유 파일 | 작업 내용 | 완료 기준 |
+| --- | --- | --- | --- |
+| **B-1. 명세 문서 `rais` 정렬 & TS Client** | `docs/specification/**`, `docs/architecture/native-sdk.md`, `docs/architecture/module-design.md`, `packages/sdk/src/**`, `packages/sdk/test/**` | 1. 잔여 `rois` 표기 `rais`로 일괄 정리<br>2. [native-api.md](../specification/native-api.md)·[telemetry-schema.md](../specification/telemetry-schema.md) 기준 `RaisSdk`, `RaisSdkError`(`code`), 상태 가드(`RUNNING`/`STOPPED`/`FAILED`), `onSample` 예외 격리 구현<br>3. Mock 애드온 기반 TS 단위 테스트(상태 위반·잘못된 인자·콜백 예외 격리) | TS 빌드·mock 테스트 통과 |
+| **B-2. Publisher Fixture & PoC** | `tests/integration/**`, `examples/node-sdk-poc/**` | 1. 제어된 Jazzy Odometry publisher fixture (알려진 값·순번·`NaN`·긴 문자열·QoS reliable/best-effort·고빈도 발행 모드)<br>2. `examples/node-sdk-poc/`: 수신 값·순번·`process.hrtime.bigint() - sample.receivedMonoNs` 지연 출력 스크립트 | fixture 단독 동작 및 PoC 실행 확인 |
+| **B-3. T04~T06 Node 통합·부하 검증 & v0.1 마감** | `packages/sdk/test/**`, `tests/integration/**`, `docs/01-requirements.md`, `docs/reviews/open-issues.md`, `AGENTS.md` | 1. 실제 `rais.node` 연동 후 T04(경계 오류), T05(값·frame·`BigInt`·`NaN`·긴 문자열), T06(반복 종료·SIGTERM·JS 블로킹 손실 카운터 일치) 자동화 테스트 작성 및 CycloneDDS·Fast DDS 실행<br>2. R01~R06 검증 매핑 및 OI-01~OI-05 상태 갱신 | T01~T06 전 항목 양 RMW 통과, v0.1 마감 보고 |
+
+---
+
+## 3. 중장기 마일스톤별 작업 배치 (v0.2 ~ v1.0)
+
+| 버전 | 목표 (유스케이스) | Main Dev (Claude Code) | Sub Dev (Codex) |
+| --- | --- | --- | --- |
+| **v0.2** | NestJS 서버, SQLite/MCAP, Feature 계약, Nav2 Abort 블랙박스 (**UC-2 수집, UC-5 계약**) | `apps/server` NestJS 코어(`sdk`, `session`, `streaming`, `job`, 종료 훅), `rosbag2` MCAP Recorder 프로세스 관리, **Nav2 Abort 트리거 감시 및 전후 시간창 번들러** | `packages/contracts`(REST/WS/SQLite/Feature 플러그인 스키마), `storage` SQLite 마이그레이션·단일 Writer, Nav2 abort 재현 테스트 fixture 및 통합 시험 |
+| **v0.3** | RAIS Studio (SCADA + 3D Digital Twin) & URDF/TF 검증 (**UC-4, UC-6**) | `apps/web` React/Vite 3D Digital Twin 코어(Three.js/R3F: URDF·glTF·SLAM Map·Gazebo SDF 로드), `packages/native/replay` 읽기 전용 리플레이, `services/ai` STEP(`.stp`)→glTF 변환 파이프라인 | `apps/web` SCADA 대시보드(실시간 지표 그래프, 알람, Robot Card, 리플레이 타임라인), **URDF/TF 정합성 검증 엔진** 및 의도적 오류(프레임 누락·extrinsic 오차·지연) 테스트 스위트 |
+| **v0.4** | SLAM Map 보정 & Nav2 Abort 원인 분석 (**UC-1, UC-2 분석**) | `packages/native/analytics` C++ 실시간 Scan-to-Map 정합·Localization Trust(Eigen), `services/ai/diagnostics` **SLAM Map 결함(drift/ghost/이중벽) 탐지·보정 추천** | `services/ai/diagnostics` **Nav2 Abort 근본원인 분류기(규칙+ML)** & 위험 구역 Spatial Risk Index, Gazebo 평가 시나리오 및 오탐 벤치마크 리포트 |
+| **v0.5** | ML / DL / RL Workbench (**UC-2 예측, UC-3, UC-7**) | `services/ai/dl`·`rl`: **위험 구역/상황 접근 임박 사전 예측 모델**, DL 맵 결함 모델, **Gazebo 격리 Sim-only RL 파라미터 튜닝 루프**, 온라인 추론 연동 | `services/ai/ml`: **ROS 2 패키지(Nav2/AMCL/SLAM/EKF) 파라미터 학습 & Kinematics별 추천 엔진**, Dataset Manifest·Holdout 평가·Model Registry 자동화 |
+| **v0.6** | ROS 2 AI MCP Server, RAG & Studio ChatBot (**UC-6, UC-7**) | `apps/mcp-server`(ROS 2 AI MCP 도구 서버), `apps/agent-host`(Multi-step AI Agent + Local/Pluggable LLM), 권한·보안 경계 구현 | `services/ai/rag`(ROS 2/Nav2 문서 + 과거 Abort·튜닝 이력 Vector Store 인덱싱/검색), `apps/web` Studio AI ChatBot UI(도구 상태·출처·파라미터 Diff·3D 하이라이트), 권한 차단·`NO_DATA` 테스트 |
+| **v0.7** | Domain Feature Packs (**UC-5**) | 다중 로봇(Fleet) 관제 백엔드·3D 멀티 에이전트 뷰 및 Feature 플러그인 런타임 안정화 | `packages/features/` 도메인 팩 구현(**AMR, AGV, OHT, Fleet, Vehicle**별 Kinematics 프로파일·토픽 어댑터·SCADA 위젯·진단 규칙) 및 플러그인 호환 테스트 |
+| **v1.0** | 통합 패키징 & 벤치마크 | 배포 패키징(Docker/설치 스크립트, 필요 시 Electron 검토), 장애 복구·성능 병목 최적화 | 전 주기 E2E 자동화 테스트(`tests/e2e`), 처리량·지연·메모리 벤치마크(`tests/benchmark`) 및 최종 릴리스 문서화 |
+
+---
+
+## 4. 즉시 투입용 작업 지시 브리프
+
+### [Main Dev · Claude Code] v0.1 연속 돌파 브리프 (Track A 전체)
+- **사전 안내 (저장소·디렉터리명)**: Git 원격 저장소명과 로컬 루트 디렉터리명은 **`ros-ai-integration-system`**으로 변경할 예정이며(원격/폴더 변경 자체는 사용자 승인/환경에 맞춰 진행), 코드·패키지·네임스페이스 레벨은 전부 **`rais`**로 통일한다.
+- **목표**: 단계마다 멈추지 말고 **Track A (A-0 → A-1 → A-2 → A-3 → A-4)**를 연속으로 구현·검증해 v0.1 C++ Native Core + N-API 바인딩을 완주한다.
+- **상세 순서**:
+  1. **A-0 (`rois` → `rais` 전환)**: 루트 `package.json` `"name": "ros-ai-integration-system"`, `packages/native` (`rais`, `rais::core`, `rais::runtime`, `include/rais/`, `RAIS__*`, `librais_runtime.a`, `rais_sdk`), `packages/sdk` (`@rais/sdk`, `rais.node`, `NODE_API_MODULE(rais, init)`). 빌드·테스트·`nm -D` 심볼 2개·`format:cpp:check` 통과 확인.
+  2. **A-1 (`core` + T01 완료)**: `core/include/rais/core/`에 `diagnostics.hpp`, `types.hpp`, `bounded_queue.hpp` 및 `bounded_queue_test.cpp` 추가. `runtime/src/runtime_impl.hpp` 분리, `RuntimeOptions`(`domain_id`, `node_name`), `InitOptions`(`shutdown_on_signal=false`, `set_domain_id`), `FAILED` 전이·`diagnostics()` 구현 후 `runtime_state_test.cpp` 활성화 → CycloneDDS & Fast DDS 통과.
+  3. **A-2 (T02, T03)**: `list_topics()`, `RosMapper`(Odometry 매핑·문자열 길이 제한 거부 카운트), `SubscriptionState`(순번 1~, `shared_ptr` unsubscribe gate, matched/incompatible QoS 이벤트) 및 `subscribe_odometry()`/`unsubscribe()` 구현 + C++ 통합 테스트 양 RMW 통과.
+  4. **A-3 (N-API 바인딩)**: `packages/sdk/binding`에 `RuntimeWrap`(`Napi::ObjectWrap`), `BoundedQueue` + `Napi::ThreadSafeFunction`(구독당 최대 1개 대기, JS 스레드 `drain_all`), `OdometrySample`(`BigInt` ns, `NaN` 보존), `code` 포함 JS 오류 변환, `onFailure`, `stop` 구현 + `exports.map` 심볼 2개 유지.
+  5. **A-4 (T06 안정화)**: 수신 중·콜백 내 `stop`, 연속 `stop`, `SIGTERM`, JS 블로킹 과부하 결함 제거 및 ASan/UBSan 빌드 점검.
+- **완료 보고**: 각 구간 검증 결과(통과 수, RMW 2종, `nm -D`, 남은 이슈)를 `AGENTS.md`에 기록하고 PL 리뷰 요청.
+
+### [Sub Dev · Codex] v0.1 병렬 트랙 브리프 (Track B)
+- **목표**: Claude Code(Track A)와 충돌 없이 **Track B (B-1 → B-2 → B-3)**를 병렬 구현해 TypeScript client, fixture, Node 통합·부하 검증 및 v0.1 문서 마감을 담당한다.
+- **소유 범위**: `docs/specification/**`, `docs/architecture/native-sdk.md`, `docs/architecture/module-design.md`, `packages/sdk/src/**`, `packages/sdk/test/**`, `tests/integration/**`, `examples/node-sdk-poc/**`, `docs/01-requirements.md`, `docs/reviews/open-issues.md`
+- **완료 보고**: Mock 테스트 및 실제 `rais.node` 연동 T04~T06 양 RMW 실행 결과를 `AGENTS.md`에 기록.

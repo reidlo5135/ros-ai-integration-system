@@ -16,8 +16,9 @@
 | 008 | [React/Electron Studio](ADR-008-studio.md) | `USER_CONFIRMED` · Electron `DEFERRED` |
 | 009 | [학습과 추론 분리](ADR-009-training-inference.md) | `USER_CONFIRMED` |
 | 010 | [로컬 LLM과 MCP](ADR-010-local-copilot.md) | `PROPOSED` |
-| 011 | [Monorepo](ADR-011-monorepo.md) | `PROPOSED` |
-| 012 | [Observer-first AI](ADR-012-observer-first.md) | `USER_CONFIRMED` |
+| 011 | [Monorepo](ADR-011-monorepo.md) | `USER_CONFIRMED` · 014로 확장 |
+| 012 | [Observer-first AI](ADR-012-observer-first.md) | `USER_CONFIRMED` · 014로 보완 |
 | 013 | [N-API와 NestJS 전환](ADR-013-napi-nestjs.md) | `USER_CONFIRMED` |
+| 014 | [RAIS 리브랜딩과 7대 실무 AI 아키텍처](ADR-014-rais-rebrand-and-ai-architecture.md) | `USER_CONFIRMED` |
 
 ADR의 승인·검증 상태를 변경할 때 판단 근거, 대상 리비전/실험 결과와 영향을 받는 요구사항·계약을 연결한다.
