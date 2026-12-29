@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rais-ai"
+version = "0.3.0"
+description = "RAIS internal URDF/TF diagnostics and CAD conversion service"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+cad = ["cadquery-ocp-novtk==7.9.3.1.1"]
+test = ["pytest>=7.4,<9"]
+
+[project.scripts]
+rais-ai = "rais_ai.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["rais_ai*"]
+
+[tool.setuptools.package-data]
+rais_ai = ["openapi.json"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

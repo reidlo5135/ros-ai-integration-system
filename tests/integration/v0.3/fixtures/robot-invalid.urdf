@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<robot name="rais_fixture_invalid">
+  <link name="base_link"><collision><geometry><box size="0.7 0.48 0.3"/></geometry></collision></link>
+  <link name="lidar_link"/>
+  <link name="isolated_link"/>
+  <link name="cycle_a"/>
+  <link name="cycle_b"/>
+  <joint name="lidar_mount" type="fixed"><parent link="base_link"/><child link="lidar_link"/>
+    <origin xyz="0.05 0 0" rpy="0 1.05 0"/>
+  </joint>
+  <joint name="missing_wheel_mount" type="fixed"><parent link="base_link"/><child link="missing_wheel"/></joint>
+  <joint name="cycle_first" type="fixed"><parent link="cycle_a"/><child link="cycle_b"/></joint>
+  <joint name="cycle_second" type="fixed"><parent link="cycle_b"/><child link="cycle_a"/></joint>
+</robot>

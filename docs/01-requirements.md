@@ -41,3 +41,10 @@ v0.1의 검증 범위는 호스트 내부 ROS Domain 하나, SDK 인스턴스 �
 | --- | --- |
 | R07 | `TESTED` · `registers both Feature Packs and maps their Odometry fields into SQLite and live messages`에서 두 매니페스트 등록과 지표 값·단위의 WS/SQLite 일치를 확인했다. `collects one session through SQLite, MCAP and live WS, then closes WS with 1001`에서 두 번째 활성 세션 409, 실제 MCAP 재읽기, 종료·재시작 뒤 SQLite 기간 조회를 확인했다. `recovers a RUNNING session and its orphan MCAP recorder after server SIGKILL`과 `retries a real SQLite writer batch after the write lock is released`는 복구 경로를 검증한다. Replay와 학습 실행은 후속 버전 범위다. [Track B 통합 시험](../tests/integration/v0.2/platform.test.mjs) |
 | R08 | `TESTED` · `stores a controlled Nav2 Abort bundle with pre- and post-trigger Odometry`에서 AMR 규칙의 전후 시간창, 이벤트 ID·MCAP 참조, JSONL 원본, REST 목록·상세 일치 및 미수집 소스의 `MISSING` 표기를 확인했다. Track A의 `an aborted NavigateToPose goal gives a bundle`은 Jazzy 액션 fixture의 abort·scan·파라미터 관측 경로를 검증했다. 실제 Nav2와 로봇의 운용 검증은 OI-13에 남아 있다. [Track B 통합 시험](../tests/integration/v0.2/platform.test.mjs) · [Track A ROS 시험](../apps/server/test/ros/pipeline.test.mts) |
+
+## v0.3 Track B 검증
+
+| ID | 실행 결과와 검증 범위 |
+| --- | --- |
+| R09 | [플랫폼 통합 시험](../tests/integration/v0.3/platform.test.mjs)에서 실제 NestJS·Python AI·`@rais/sdk`를 연결했다. STEP 변환 Job·glTF 다운로드와 실제 MCAP의 프레임 커서·WS 재생·seek epoch·EOF를 검증했다. Studio 프로덕션 빌드의 로봇 목록을 Chromium에서 확인했고 실제 `ReplayFeed`는 seek 뒤 TF를 재구성했다. CycloneDDS(Domain 153), Fast DDS(Domain 163)에서 각각 2/2가 통과했다. 사전 수신으로 검증한 ROS 관측기의 `/odom`, `/tf`, `/tf_static` 재생 수신과 신규 publisher 관측은 모두 0건이었다. [Studio Asset 시험](../tests/integration/v0.3/studio-assets.test.mjs) 3/3에서 URDF·GLB·지도·SDF 로더와 TF 트리 초기화를 확인했다. 장시간 Replay와 실운용 3D 부하 검증은 OI-08에 남아 있다. |
+| R10 | Python [URDF/TF 시험](../services/ai/tests/test_urdf_tf.py)은 정상 모델, 순환·다중 루트·누락 링크, TF 누락·고아·고정 변환 불일치, 센서 충돌·기울기, TF 지연·주파수 저하, Diff-Drive/Ackermann 기구학 불일치를 검증했다. [플랫폼 통합 시험](../tests/integration/v0.3/platform.test.mjs)에서 잘못된 URDF의 `FAIL` 리포트 저장·조회와 Feature별 기구학 판정을 확인했다. 정상 URDF와 실제 MCAP TF는 두 RMW에서 구조 검사를 통과했다. Fast DDS에서 TF 최대 지연이 200 ms를 넘은 실행은 `WARN`을 반환했다. [진단 임계값](../services/ai/README.md#urdf와-tf-진단-기준) |

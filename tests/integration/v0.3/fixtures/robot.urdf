@@ -1,0 +1,33 @@
+<?xml version="1.0"?>
+<robot name="rais_fixture">
+  <link name="base_link">
+    <visual><geometry><box size="0.7 0.48 0.3"/></geometry></visual>
+    <collision><geometry><box size="0.7 0.48 0.3"/></geometry></collision>
+    <inertial><origin xyz="0 0 0"/><mass value="10"/>
+      <inertia ixx="0.1" ixy="0" ixz="0" iyy="0.2" iyz="0" izz="0.3"/>
+    </inertial>
+  </link>
+  <link name="left_wheel">
+    <visual><origin rpy="1.57079632679 0 0"/><geometry><cylinder radius="0.1" length="0.07"/></geometry></visual>
+    <collision><origin rpy="1.57079632679 0 0"/><geometry><cylinder radius="0.1" length="0.07"/></geometry></collision>
+  </link>
+  <link name="right_wheel">
+    <visual><origin rpy="1.57079632679 0 0"/><geometry><cylinder radius="0.1" length="0.07"/></geometry></visual>
+    <collision><origin rpy="1.57079632679 0 0"/><geometry><cylinder radius="0.1" length="0.07"/></geometry></collision>
+  </link>
+  <link name="lidar_link"><visual><geometry><cylinder radius="0.05" length="0.05"/></geometry></visual></link>
+  <link name="payload_link"/>
+  <joint name="left_wheel_joint" type="continuous"><parent link="base_link"/><child link="left_wheel"/>
+    <origin xyz="0 0.3 -0.05"/><axis xyz="0 1 0"/>
+  </joint>
+  <joint name="right_wheel_joint" type="revolute"><parent link="base_link"/><child link="right_wheel"/>
+    <origin xyz="0 -0.3 -0.05"/><axis xyz="0 1 0"/><limit lower="-3" upper="3" effort="5" velocity="10"/>
+  </joint>
+  <joint name="lidar_mount" type="fixed"><parent link="base_link"/><child link="lidar_link"/>
+    <origin xyz="0.20 0 0.28" rpy="0 0 0"/>
+  </joint>
+  <joint name="payload_slide" type="prismatic"><parent link="base_link"/><child link="payload_link"/>
+    <origin xyz="-0.1 0 0.25"/><axis xyz="0 0 1"/><limit lower="0" upper="0.1" effort="10" velocity="0.1"/>
+  </joint>
+  <gazebo reference="lidar_link"><sensor name="top_lidar" type="ray"><frame_name>lidar_link</frame_name></sensor></gazebo>
+</robot>
