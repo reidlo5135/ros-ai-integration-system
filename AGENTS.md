@@ -210,7 +210,35 @@
 - [Claude Code] - 사용자 승인에 따라 3단계 앞부분(`Runtime` 시작·종료와 시험)을 커밋하고 푸시했다.
   - `runtime_state_test.cpp`는 필요한 API가 생길 때까지 꺼진 상태로 포함했다.
 
+- [Claude Code] - 사용자가 `Impl` 정의를 `src/runtime_impl.hpp`로 옮긴 것을 검토했다. 사용자 소스는 바꾸지 않았다.
+  - 빌드와 runtime 시험 6개가 CycloneDDS와 Fast DDS에서 통과했고, `runtime_impl.hpp`는 설치되지 않는다.
+  - `Impl`이 `Runtime` 안이 아니라 `rois::runtime` 네임스페이스에 선언됐다. 다른 클래스의 `Impl`과 이름이 겹칠 수 있어 `Runtime::Impl`로 되돌리도록 추천했다. 다음 작업은 이 수정과 `diagnostics()` 구현이다.
+
+- [Claude Code] - 사용자가 `Runtime::Impl`로 되돌린 `runtime_impl.hpp`를 확인했다. 사용자 소스는 바꾸지 않았다.
+  - 빌드와 runtime 시험 6개가 CycloneDDS와 Fast DDS에서 통과했다. `runtime_impl.hpp` 20번 줄의 형식 경고 하나만 남았다.
+  - 다음 작업은 사용자의 `core/diagnostics.hpp`, `diagnostics()`, `FAILED` 전환 구현이다.
+
+- [Claude Code] - 사용자가 추가한 `Diagnostics` 타입과 `Impl` 멤버를 검토했다. 사용자 소스는 바꾸지 않았다.
+  - 타입, 기본값, mutex 배치는 맞다. 빌드와 runtime 시험 6개가 CycloneDDS와 Fast DDS에서 통과했다. `diagnostics()`의 정의와 상태를 바꾸는 코드는 아직 없다.
+  - 사용자가 정한 위치 `rois/core/diagnostics/diagnostics.hpp`에 맞춰 `runtime_state_test.cpp`의 include와 [실습 가이드](docs/development/v0.1-implementation-guide.md)를 고쳤다.
+  - 다음 작업은 사용자의 `runtime.cpp` 상태 전이 구현이다.
+
+- [Claude Code] - 사용자 요청으로 `Runtime::Impl` 분리와 `Diagnostics` 추가를 커밋했다. 푸시는 하지 않았다.
+  - 사용자가 `diagnostics()` 정의를 추가했다. 상태를 바꾸는 코드가 아직 없어 항상 `STOPPED`를 돌려준다. `npm run format:cpp`로 형식을 맞춘 뒤 빌드와 시험 7개가 통과했다.
+  - 다음 작업은 3단계의 나머지다. `start`·`stop`·스레드 끝의 상태 전이와 `closing`, `RuntimeOptions`를 구현한 뒤 `runtime_state_test.cpp`를 켠다.
+
 ### [2026-12-29]
+
+- [Claude Code] - 사용자의 상태 전이와 `RuntimeOptions` 구현을 검토하고 `runtime_state_test.cpp`를 켰다. `runtime.hpp`와 `runtime.cpp`는 바꾸지 않았다.
+  - 현재 구현은 runtime 시험 11개 중 7개가 통과한다. `FAILED`로 바꾸는 코드가 없고, `closing` 값이 반대이며, 상태를 쓸 때 mutex를 잡지 않는다. 생성자가 `options`를 저장하지 않아 Domain ID와 Node 이름이 적용되지 않는다.
+  - `RuntimeOptions`는 [SDK API](docs/specification/native-api.md)처럼 공개 멤버를 가진 `struct`로 두도록 추천했다. 지금의 `class`는 멤버가 `private`이고 읽는 함수가 없다. 시험은 두 형태에서 모두 컴파일된다.
+  - `stop()` 뒤에도 `last_error`가 남는지 확인하는 시험을 더했다. 임시 복사본에서 위 항목을 고치자 11개가 CycloneDDS와 Fast DDS에서 5회 반복 모두 통과했다.
+  - 앞으로 시험 코드는 Claude Code가, 구현은 사용자가 맡는다. 다음 작업은 사용자의 위 항목 수정이다.
+
+- [Claude Code] - 사용자 요청으로 3단계의 남은 `Runtime` 구현을 마쳤다. 3단계(T01)가 끝났다.
+  - 사용자가 `closing` 방향, `RuntimeOptions`의 `struct` 전환, `FAILED` 분기를 먼저 고쳤다. 그 위에 상태를 바꾸는 유일한 함수 `Impl::set_state()`(mutex 보호), 예외 원인 저장, 시작 실패 시 `STOPPED`, 옵션 저장과 Domain ID·Node 이름 적용, `shutdown_on_signal = false`를 넣었다.
+  - 저장소에서 빌드한 뒤 `test:native`가 통과했다. runtime 시험 11개는 CycloneDDS와 Fast DDS에서 5회 반복 모두 통과했다.
+  - [실습 가이드](docs/development/v0.1-implementation-guide.md) 3단계를 완료로 표시했다. 다음 작업은 4단계의 `BoundedQueue`이며 구현은 사용자, 시험은 Claude Code가 맡는다. 변경은 아직 커밋하지 않았다.
 
 - [Antigravity] - PL 역할로 프로젝트 전수조사를 수행하고, 사용자 확정 방향에 따라 **RAIS (ROS 2 AI Integration System)** 리브랜딩·7대 실무 AI 유스케이스·로드맵 대수술 및 개발자 작업 배치를 완료했다. 소스 코드는 수정하지 않았다.
   - 확인한 자료: `AGENTS.md`, `docs/` 주요 설계·ADR·로드맵·검토 문서, `packages/native/` 및 `packages/sdk/` 소스·테스트·CMake·`package.json`, `git status`/`git log`.
@@ -248,3 +276,10 @@
   - `runtime.test.mts`에서 `FORCE_COLOR=0`을 설정했다. `test:sdk` 24개가 두 RMW에서 터미널과 파이프 조건을 모두 통과했다.
   - 메인 체크아웃의 `addon.test.mts`는 고치지 않았다. 이 브랜치를 병합하면 해결되며 그전에는 `FORCE_COLOR=0 npm run test`로 실행한다.
   - worktree 연결과 새 경로의 CMake 캐시는 정상이다. [PL 보고서](docs/reviews/v0.1-track-a-report.md)도 갱신했다.
+
+- [Claude Code] - PL 리뷰와 사용자 승인에 따라 T01과 Track A를 커밋하고 `main`과 병합했다. 사용자가 병합 뒤 `origin/main` 푸시까지 승인했다.
+  - 승인(`USER_CONFIRMED`): `onSample` 예외의 binding 격리와 [PL 보고서](docs/reviews/v0.1-track-a-report.md)의 나머지 9개 항목. 명세 문서에는 Track B에서 반영한다.
+  - 커밋: `42b54e0`(메인 체크아웃의 T01), `afdf148`(PL 문서), `4d90b6b`(Native Core), `6e435a7`(N-API, client, 보고서)와 이 기록을 담은 병합 커밋이다.
+  - 병합에서 `packages/`는 이 브랜치의 내용을 그대로 썼고 옛 `rois` 헤더 경로를 지웠다. `AGENTS.md`는 양쪽 기록을 모두 남겼다. 실습 가이드의 `diagnostics.hpp` 경로는 실제 위치에 맞췄다.
+  - 병합한 트리에서 `npm run build`, `format:cpp:check`, 두 RMW의 `test:native`(40개)와 `test:sdk`(24개)가 통과했고 `nm -D` 심볼은 2개다.
+  - 다음 작업은 Sub Dev의 Track B와 PL의 v0.2 Track A 브리프다.
