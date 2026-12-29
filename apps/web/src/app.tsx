@@ -1,22 +1,32 @@
 import type { AbortBlackboxBundle, AssetKind, FeatureManifest, Session } from "@rais/contracts";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, apiPages } from "./api/client.ts";
+import { AbortPanel, newestReports } from "./components/abort-panel.tsx";
 import { AssetPanel, type Selection } from "./components/asset-panel.tsx";
 import { BlackboxPanel } from "./components/blackbox-panel.tsx";
 import { GlobalBar, type Mode } from "./components/global-bar.tsx";
 import { byUnit, MetricChart, type Marker } from "./components/metric-chart.tsx";
 import { ReplayTimeline } from "./components/replay-timeline.tsx";
+import { RiskZonePanel } from "./components/risk-zone-panel.tsx";
 import { RobotPanel, ValueTiles } from "./components/robot-panel.tsx";
+import { SlamMapPanel } from "./components/slam-map-panel.tsx";
 import { ErrorText, Panel } from "./components/ui.tsx";
 import { UrdfTfPanel } from "./components/urdf-tf-panel.tsx";
 import { Viewport } from "./components/viewport.tsx";
+import { defectRegion, locationRegion, zoneRegion, type Region } from "./data/diagnostics.ts";
 import { metricsOf } from "./data/odometry.ts";
 import { nsToMs } from "./data/time.ts";
 import { LiveFeed } from "./feeds/live-feed.ts";
 import { ReplayFeed, type ReplayRecording } from "./feeds/replay-feed.ts";
 import { usePolling } from "./hooks/use-polling.ts";
 
-const TABS = { blackbox: "블랙박스", assets: "Asset", urdf: "URDF/TF 검증" };
+const TABS = {
+    blackbox: "블랙박스",
+    diagnostics: "AI 진단",
+    assets: "Asset",
+    urdf: "URDF/TF 검증",
+};
+const DIAGNOSES = { map: "지도 결함", abort: "Abort 원인", zones: "위험 구역" };
 const WINDOWS_S = [10, 30, 120];
 const ALL_TIME = { from: "0", to: "9223372036854775807" };
 /** Replay starts this long before an abort, to show what led to it. */
@@ -38,6 +48,11 @@ export function App() {
     const [selection, setSelection] = useState<Selection>({});
     const [highlight, setHighlight] = useState<string | null>(null);
     const [found, setFound] = useState(true);
+    const [diagnosis, setDiagnosis] = useState<keyof typeof DIAGNOSES>("map");
+    const [mapReportId, setMapReportId] = useState<string | null>(null);
+    const [openBundleId, setOpenBundleId] = useState<string | null>(null);
+    /** The defect, risk zone or abort report that the viewport marks. */
+    const [focus, setFocus] = useState<string | null>(null);
     /** Where the next recording that opens should start. */
     const [startAt, setStartAt] = useState<{ recordingId: string; ms: number } | null>(null);
 
@@ -147,6 +162,64 @@ export function App() {
             ),
         10_000,
     );
+
+    const mapId = selection.slam_map_yaml ?? null;
+    const mapReports = usePolling(
+        mapId,
+        (signal) =>
+            apiPages(
+                (cursor) =>
+                    api(
+                        "listSlamMapReports",
+                        { query: { mapAssetId: mapId!, limit: 100, cursor } },
+                        { signal },
+                    ),
+                MAX_ITEMS,
+            ),
+        30_000,
+    );
+    const mapReport = mapReports.data?.find(({ id }) => id === mapReportId) ?? null;
+    const abortReports = usePolling(
+        sessionId,
+        (signal) =>
+            apiPages(
+                (cursor) =>
+                    api(
+                        "listAbortReports",
+                        { query: { sessionId: sessionId!, limit: 100, cursor } },
+                        { signal },
+                    ),
+                MAX_ITEMS,
+            ),
+        30_000,
+    );
+    const abortReport = newestReports(abortReports.data).get(openBundleId ?? "") ?? null;
+    const zones = usePolling(
+        robotId,
+        (signal) =>
+            apiPages(
+                (cursor) =>
+                    api(
+                        "listRiskZones",
+                        { query: { robotId: robotId!, limit: 500, cursor } },
+                        { signal },
+                    ),
+                MAX_ITEMS,
+            ),
+        30_000,
+    );
+    const regions = useMemo(() => {
+        const location = abortReport && locationRegion(abortReport);
+        return {
+            defects: (mapReport?.defects ?? []).map(defectRegion),
+            zones: [...(zones.data ?? []).map(zoneRegion), ...(location ? [location] : [])],
+        };
+    }, [mapReport, zones.data, abortReport]);
+    const showRegion = ({ id, layer, heat }: Region) => {
+        setTab("diagnostics");
+        setDiagnosis(layer === "defects" ? "map" : heat === null ? "abort" : "zones");
+        setFocus(id);
+    };
 
     const openRecording = useCallback(
         (recording: ReplayRecording, ms?: number) =>
@@ -275,6 +348,9 @@ export function App() {
                         selection={selection}
                         highlight={highlight}
                         onHighlightResult={setFound}
+                        regions={regions}
+                        focus={focus}
+                        onRegion={showRegion}
                     >
                         {widgets
                             .filter(({ kind }) => kind === "overlay")
@@ -361,6 +437,62 @@ export function App() {
                                 error={bundles.error}
                                 onReplay={replayAbort}
                             />
+                        </div>
+                        <div
+                            role="tabpanel"
+                            aria-label={TABS.diagnostics}
+                            hidden={tab !== "diagnostics"}
+                        >
+                            <div className="segmented" role="group" aria-label="진단 종류">
+                                {Object.entries(DIAGNOSES).map(([id, label]) => (
+                                    <button
+                                        key={id}
+                                        type="button"
+                                        aria-pressed={diagnosis === id}
+                                        onClick={() => setDiagnosis(id as keyof typeof DIAGNOSES)}
+                                    >
+                                        {label}
+                                    </button>
+                                ))}
+                            </div>
+                            <div hidden={diagnosis !== "map"}>
+                                <SlamMapPanel
+                                    maps={(assets.data ?? []).filter(
+                                        ({ kind }) => kind === "slam_map_yaml",
+                                    )}
+                                    mapId={mapId}
+                                    onMap={(id) => select("slam_map_yaml", id)}
+                                    session={session}
+                                    reports={mapReports}
+                                    report={mapReport}
+                                    onReport={(id) => {
+                                        setMapReportId(id);
+                                        setFocus(null);
+                                    }}
+                                    focus={focus}
+                                    onFocus={setFocus}
+                                />
+                            </div>
+                            <div hidden={diagnosis !== "abort"}>
+                                <AbortPanel
+                                    bundles={bundles.data}
+                                    reports={abortReports}
+                                    openId={openBundleId}
+                                    onOpen={setOpenBundleId}
+                                    focus={focus}
+                                    onFocus={setFocus}
+                                    onReplay={replayAbort}
+                                    onAnalyzed={zones.refresh}
+                                />
+                            </div>
+                            <div hidden={diagnosis !== "zones"}>
+                                <RiskZonePanel
+                                    zones={zones.data}
+                                    error={zones.error}
+                                    focus={focus}
+                                    onFocus={setFocus}
+                                />
+                            </div>
                         </div>
                         <div role="tabpanel" aria-label={TABS.assets} hidden={tab !== "assets"}>
                             <AssetPanel

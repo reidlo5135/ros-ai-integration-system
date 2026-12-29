@@ -13,6 +13,7 @@ import { Observable } from "./observable.ts";
 export type LiveStatus = "idle" | "waiting" | "connecting" | "live" | "reconnecting" | "ended";
 
 const NORMAL_CLOSURE = 1000;
+const ODOMETRY_TYPE = "nav_msgs/msg/Odometry";
 const TOPIC_RETRY_MS = 1_000;
 const MAX_RETRY_MS = 10_000;
 
@@ -37,7 +38,7 @@ export class LiveFeed extends Observable {
         this.sessionId = sessionId;
         this.dropped = 0;
         this.#attempts = 0;
-        void this.#findTopic(sessionId);
+        void this.#findTopics(sessionId);
     }
 
     stop(): void {
@@ -55,24 +56,30 @@ export class LiveFeed extends Observable {
         this.changed();
     }
 
-    /** The API has no list of topics. The first stored sample names the one with telemetry. */
-    async #findTopic(sessionId: string): Promise<void> {
+    async #findTopics(sessionId: string): Promise<void> {
         this.#set("waiting", null);
         let error: string | null = null;
         try {
-            const query = { from: "0", to: "9223372036854775807", limit: 1 };
-            const page = await api("listTelemetry", { params: { sessionId }, query });
+            const { topics } = await api("getSession", { params: { sessionId } });
             if (this.sessionId !== sessionId) return;
-            if (page.items[0]) return this.#connect(sessionId, page.items[0].topicId);
+            // Others may be recorded, but only the one that the SDK observes sends anything.
+            const found = topics.filter(({ messageType }) => messageType === ODOMETRY_TYPE);
+            if (found.length > 0) {
+                return this.#connect(
+                    sessionId,
+                    found.map(({ id }) => id),
+                );
+            }
+            error = "이 세션에는 Odometry topic이 없습니다";
         } catch (reason) {
             if (this.sessionId !== sessionId) return;
             error = messageOf(reason);
         }
         this.#set("waiting", error);
-        this.#timer = setTimeout(() => void this.#findTopic(sessionId), TOPIC_RETRY_MS);
+        this.#timer = setTimeout(() => void this.#findTopics(sessionId), TOPIC_RETRY_MS);
     }
 
-    #connect(sessionId: string, topicId: string): void {
+    #connect(sessionId: string, topicIds: string[]): void {
         this.#set(this.#attempts === 0 ? "connecting" : "reconnecting", this.lastError);
         const socket = new WebSocket(webSocketUrl(LIVE_WS_PATH));
         this.#socket = socket;
@@ -83,7 +90,7 @@ export class LiveFeed extends Observable {
                 type: "subscribe",
                 requestId: crypto.randomUUID(),
                 sessionId,
-                topicIds: [topicId],
+                topicIds,
             };
             socket.send(JSON.stringify(message));
         };
@@ -97,12 +104,12 @@ export class LiveFeed extends Observable {
             const error = this.lastError ?? `연결이 끊겼습니다 (${code}${reason && `, ${reason}`})`;
             this.#set("reconnecting", error);
             const delay = Math.min(MAX_RETRY_MS, 500 * 2 ** this.#attempts++);
-            this.#timer = setTimeout(() => void this.#reconnect(sessionId, topicId), delay);
+            this.#timer = setTimeout(() => void this.#reconnect(sessionId, topicIds), delay);
         };
     }
 
     /** After a restart of the server the session is over, and no socket would ever say so. */
-    async #reconnect(sessionId: string, topicId: string): Promise<void> {
+    async #reconnect(sessionId: string, topicIds: string[]): Promise<void> {
         try {
             const { state } = await api("getSession", { params: { sessionId } });
             if (this.sessionId !== sessionId) return;
@@ -111,7 +118,7 @@ export class LiveFeed extends Observable {
             if (this.sessionId !== sessionId) return;
             // The attempt below fails as well, and the next one follows.
         }
-        this.#connect(sessionId, topicId);
+        this.#connect(sessionId, topicIds);
     }
 
     #receive(data: string): void {

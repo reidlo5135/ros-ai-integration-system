@@ -280,6 +280,8 @@ function drawMarkers(chart: uPlot, markers: Marker[]): void {
     ctx.save();
     ctx.font = `${11 * ratio}px system-ui, sans-serif`;
     ctx.textBaseline = "top";
+    /** Where the last label ends. One without room is left out: the line says enough. */
+    let taken = bbox.left;
     for (const { ms, label } of markers) {
         const seconds = ms / 1_000;
         if (min == null || max == null || seconds < min || seconds > max) continue;
@@ -292,9 +294,13 @@ function drawMarkers(chart: uPlot, markers: Marker[]): void {
         ctx.stroke();
         ctx.fillStyle = "#efefef";
         const text = `✖ ${label}`;
-        const fits = x + 5 * ratio + ctx.measureText(text).width < bbox.left + bbox.width;
-        ctx.textAlign = fits ? "left" : "right";
-        ctx.fillText(text, x + (fits ? 5 : -5) * ratio, bbox.top + 2 * ratio);
+        const { width } = ctx.measureText(text);
+        const start = [x + 5 * ratio, x - 5 * ratio - width].find(
+            (from) => from >= taken && from + width <= bbox.left + bbox.width,
+        );
+        if (start === undefined) continue;
+        ctx.fillText(text, start, bbox.top + 2 * ratio);
+        taken = start + width;
     }
     ctx.restore();
 }

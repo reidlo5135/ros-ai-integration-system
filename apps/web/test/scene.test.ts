@@ -9,6 +9,7 @@ import {
     type Object3D,
 } from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { defectRegion, zoneRegion } from "../src/data/diagnostics.ts";
 import { parseSdf } from "../src/data/sdf.ts";
 import { TelemetryStore } from "../src/data/telemetry-store.ts";
 import { TfTree } from "../src/data/tf-tree.ts";
@@ -16,7 +17,7 @@ import { loadGltf } from "../src/scene/gltf.ts";
 import { SceneController } from "../src/scene/scene-controller.ts";
 import { sdfGroup } from "../src/scene/sdf-group.ts";
 import { UrdfModel } from "../src/scene/urdf-model.ts";
-import { fixture, transform } from "./support.ts";
+import { defect, fixture, riskZone, transform } from "./support.ts";
 import { FakeRenderer } from "./webgl.ts";
 
 vi.mock("three", async (original) => ({
@@ -241,6 +242,50 @@ describe("SceneController", () => {
         expect(line.geometry.instanceCount).toBe(2_999);
         expect(line.geometry.boundingBox!.max.x).toBe(2_999);
         expect(renderer().layer("live").visible).toBe(false);
+    });
+
+    it("finds a region under the pointer, also when the map moves", () => {
+        vi.spyOn(renderer().domElement, "getBoundingClientRect").mockReturnValue(
+            new DOMRect(0, 0, 800, 600),
+        );
+        const wall = defectRegion(defect("d-1", "DOUBLE_WALL", 3, 1));
+        const zone = zoneRegion({ ...riskZone, center: { x: -20, y: 4 } });
+        scene.setRegions("defects", [wall], "d-1");
+        scene.setRegions("zones", [zone], null);
+        const tf = new TfTree();
+        tf.set(transform("map", "odom", 10, 0, 1));
+        const middle = () => scene.regionAt(400, 300)?.id;
+        for (const reference of ["map", "odom"] as const) {
+            scene.setReference(reference);
+            scene.update("replay", storeAt(1, 0), tf, true);
+            for (const mode of ["3d", "2d"] as const) {
+                scene.setMode(mode);
+                scene.lookAt(wall);
+                expect(middle()).toBe("d-1");
+                scene.lookAt(zone);
+                expect(middle()).toBe("zone-1");
+                expect(scene.regionAt(5, 595)).toBeNull();
+            }
+        }
+        scene.setVisible("zones", false);
+        expect(middle()).toBeUndefined();
+        scene.setRegions("defects", [], null);
+        later();
+        expect(renderer().layer("defects").children).toEqual([]);
+    });
+
+    it("shows a higher risk with a stronger color", () => {
+        const zones = [0.2, 0.9].map((riskScore, i) =>
+            zoneRegion({ ...riskZone, id: `zone-${i}`, riskScore }),
+        );
+        scene.setRegions("zones", zones, null);
+        later();
+        const [low, high] = zones.map(
+            ({ id }) =>
+                (renderer().scene!.getObjectByName(id) as Mesh).material as MeshBasicMaterial,
+        );
+        expect(high!.opacity).toBeGreaterThan(low!.opacity);
+        expect(high!.color.getHex()).toBe(low!.color.getHex());
     });
 
     it("refuses a map that the GPU cannot hold", () => {

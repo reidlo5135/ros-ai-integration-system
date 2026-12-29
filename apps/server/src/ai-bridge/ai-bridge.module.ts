@@ -68,5 +68,6 @@ export class AiBridgeController {
     imports: [AssetModule, JobModule, ReplayModule],
     controllers: [AiBridgeController],
     providers: [AiClient, ConversionService, UrdfTfService],
+    exports: [AiClient],
 })
 export class AiBridgeModule {}

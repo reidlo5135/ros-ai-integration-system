@@ -102,6 +102,8 @@ export const ServerConfigSchema = z.strictObject({
             /** Reads a bag and never touches the ROS graph, see ros/mcap_reader.py. */
             readerCommand: CommandSchema.optional(),
             requestTimeoutMs: z.int().min(1).default(30_000),
+            /** For a diagnosis, which may read the whole bag at once. */
+            analysisTimeoutMs: z.int().min(1).default(120_000),
             maxRuns: z.int().min(1).default(8),
             /** A run that nobody watches or controls is deleted after this time. */
             idleTimeoutMs: z.int().min(1).default(600_000),
@@ -123,6 +125,7 @@ export const ServerConfigSchema = z.strictObject({
             stagingDir: z.string().min(1).optional(),
             requestTimeoutMs: z.int().min(1).default(30_000),
             conversionTimeoutMs: z.int().min(1).default(600_000),
+            diagnosticsTimeoutMs: z.int().min(1).default(120_000),
         })
         .prefault({}),
     /** The built @rais/web (apps/web/dist). Without it the server has only the API. */

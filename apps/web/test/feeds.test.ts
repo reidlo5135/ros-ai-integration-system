@@ -17,11 +17,10 @@ import {
     session,
     T0,
     observation,
-    storedSample,
+    detail,
     TF_STATIC,
     tfFrame,
     transform,
-    windowPage,
     type Call,
 } from "./support.ts";
 
@@ -51,12 +50,9 @@ describe("LiveFeed", () => {
         live().onopen!();
         live().receive(subscribed);
     };
-    const answers = {
-        listTelemetry: windowPage([storedSample]),
-        getSession: session("ses-1", "RUNNING"),
-    };
+    const answers = { getSession: detail(session("ses-1", "RUNNING")) };
 
-    it("subscribes to the topic of the first sample and stores what arrives", async () => {
+    it("subscribes to the Odometry topic of the session and stores what arrives", async () => {
         new FakeApi(answers);
         const feed = new LiveFeed();
         await connect(feed);
@@ -88,16 +84,15 @@ describe("LiveFeed", () => {
         expect(feed.status).toBe("idle");
     });
 
-    it("waits for the first sample of a session", async () => {
+    it("tries again until the server names the topics", async () => {
         vi.useFakeTimers();
-        let items: (typeof storedSample)[] = [];
-        const api = new FakeApi({ listTelemetry: () => windowPage(items) });
+        const api = new FakeApi({ getSession: new Refusal(503, "UNAVAILABLE", "Not yet") });
         const feed = new LiveFeed();
         feed.start("ses-1");
         await vi.advanceTimersByTimeAsync(2_500);
-        expect(feed.status).toBe("waiting");
+        expect([feed.status, feed.lastError]).toEqual(["waiting", "Not yet"]);
         expect(api.calls).toHaveLength(3);
-        items = [storedSample];
+        api.answers.getSession = answers.getSession;
         await vi.advanceTimersByTimeAsync(1_000);
         expect(FakeSocket.all).toHaveLength(1);
         feed.stop();
@@ -127,7 +122,7 @@ describe("LiveFeed", () => {
         const feed = new LiveFeed();
         await connect(feed);
         vi.useFakeTimers();
-        api.answers.getSession = session("ses-1", "FAILED");
+        api.answers.getSession = detail(session("ses-1", "FAILED"));
         live().drop(1001);
         await vi.advanceTimersByTimeAsync(20_000);
         expect(feed.status).toBe("ended");

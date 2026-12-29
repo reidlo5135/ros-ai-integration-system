@@ -1,5 +1,5 @@
 import { mkdirSync } from "node:fs";
-import { open } from "node:fs/promises";
+import { open, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import {
@@ -70,6 +70,15 @@ interface Watch extends BlackboxSession {
     since: Map<SourceKind, bigint>;
     /** Why the monitor sees nothing any more. */
     monitorFailure: string | null;
+}
+
+/** Numbers that are not finite are strings, see toJsonLine(). */
+export interface SnapshotOdometry {
+    receivedUnixNs: string;
+    sample: Record<
+        "position" | "orientation" | "linearVelocity" | "angularVelocity",
+        Record<string, number | string>
+    >;
 }
 
 const ALL_SOURCES: SourceKind[] = ["odom", "scan", "tf", "costmap", "nav2_status"];
@@ -226,6 +235,28 @@ export class BlackboxService {
         const row = this.db.get("SELECT * FROM abort_blackbox_bundles WHERE id = ?", id);
         if (!row) throw new ApiException("NOT_FOUND", `No blackbox bundle ${id}`);
         return toBundle(row);
+    }
+
+    /** The odometry around the abort. Empty if the bundle has no snapshot. */
+    async odometry(id: string): Promise<SnapshotOdometry[]> {
+        this.get(id);
+        let text: string;
+        try {
+            text = await readFile(join(this.#directory, `${id}.jsonl`), "utf8");
+        } catch (error) {
+            if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+            throw new ApiException("UNAVAILABLE", `The snapshot of ${id} cannot be read`, {
+                cause: error,
+            });
+        }
+        return text
+            .split("\n")
+            .filter((line) => line !== "")
+            .map(
+                (line) => JSON.parse(line) as { kind: string; receivedUnixNs: string; data: never },
+            )
+            .filter(({ kind }) => kind === "odom")
+            .map(({ receivedUnixNs, data }) => ({ receivedUnixNs, sample: data }));
     }
 
     /** The memory of an earlier server is gone, so its open bundles cannot be completed. */

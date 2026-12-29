@@ -172,4 +172,57 @@ CREATE TABLE urdf_tf_reports (
 ) STRICT;
 `,
     },
+    {
+        version: 3,
+        name: "diagnostics",
+        // Reports are kept as the contract has them. The columns are what is searched and joined.
+        sql: `
+CREATE TABLE slam_map_reports (
+    id TEXT PRIMARY KEY,
+    map_asset_id TEXT NOT NULL,
+    session_id TEXT REFERENCES sessions (id),
+    status TEXT NOT NULL CHECK (status IN ('OK', 'DEFECTS_FOUND', 'NO_DATA')),
+    analyzed_at_unix_ns INTEGER NOT NULL,
+    report TEXT NOT NULL
+) STRICT;
+CREATE INDEX slam_map_reports_by_map ON slam_map_reports (map_asset_id, id);
+
+CREATE TABLE abort_reports (
+    id TEXT PRIMARY KEY,
+    bundle_id TEXT NOT NULL REFERENCES abort_blackbox_bundles (id),
+    event_id TEXT NOT NULL REFERENCES event_logs (id),
+    session_id TEXT NOT NULL REFERENCES sessions (id),
+    robot_id TEXT NOT NULL REFERENCES robots (id),
+    status TEXT NOT NULL CHECK (status IN ('CLASSIFIED', 'INCONCLUSIVE', 'NO_DATA')),
+    root_cause TEXT,
+    occurred_at_unix_ns INTEGER NOT NULL,
+    analyzed_at_unix_ns INTEGER NOT NULL,
+    frame_id TEXT,
+    x REAL,
+    y REAL,
+    uncertainty_m REAL,
+    report TEXT NOT NULL,
+    CHECK ((status = 'CLASSIFIED') = (root_cause IS NOT NULL)),
+    CHECK ((frame_id IS NULL) = (x IS NULL) AND (x IS NULL) = (y IS NULL)
+        AND (y IS NULL) = (uncertainty_m IS NULL))
+) STRICT;
+CREATE INDEX abort_reports_by_event ON abort_reports (robot_id, event_id, id);
+
+CREATE TABLE risk_zones (
+    id TEXT PRIMARY KEY,
+    robot_id TEXT NOT NULL REFERENCES robots (id),
+    frame_id TEXT NOT NULL,
+    center_x REAL NOT NULL,
+    center_y REAL NOT NULL,
+    radius_m REAL NOT NULL CHECK (radius_m > 0),
+    risk_score REAL NOT NULL CHECK (risk_score BETWEEN 0 AND 1),
+    dominant_cause TEXT,
+    causes TEXT NOT NULL,
+    report_ids TEXT NOT NULL,
+    first_seen_at_unix_ns INTEGER NOT NULL,
+    last_seen_at_unix_ns INTEGER NOT NULL
+) STRICT;
+CREATE INDEX risk_zones_by_place ON risk_zones (robot_id, frame_id, center_x, center_y);
+`,
+    },
 ];

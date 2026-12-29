@@ -18,12 +18,15 @@ import {
     PerspectiveCamera,
     PlaneGeometry,
     Quaternion,
+    Raycaster,
     Scene,
     SRGBColorSpace,
+    Vector2,
     Vector3,
     WebGLRenderer,
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { regionAt, type Region, type RegionLayer } from "../data/diagnostics.ts";
 import type { GrayImage, MapInfo } from "../data/occupancy-map.ts";
 import { mapTexture } from "../data/occupancy-map.ts";
 import type { Pose } from "../data/odometry.ts";
@@ -32,6 +35,7 @@ import type { TelemetryStore } from "../data/telemetry-store.ts";
 import type { TfTree } from "../data/tf-tree.ts";
 import type { Trace } from "../data/trace.ts";
 import { disposeTree } from "./dispose.ts";
+import { regionGroup } from "./region-group.ts";
 import { sdfGroup } from "./sdf-group.ts";
 import { TraceLine } from "./trace-line.ts";
 import type { UrdfModel } from "./urdf-model.ts";
@@ -46,7 +50,8 @@ export type ViewMode = "3d" | "2d";
 /** What does not move: the root of TF, usually the map, or the odometry. */
 export type Reference = "map" | "odom";
 export type Source = "live" | "replay";
-export type LayerName = "grid" | "map" | "world" | "model" | "robot" | "live" | "replay" | "path";
+export type LayerName =
+    "grid" | "map" | "world" | "model" | "robot" | "live" | "replay" | "path" | RegionLayer;
 
 /**
  * The three.js scene, without React. It draws only after something changed, at most 30 times per
@@ -63,6 +68,7 @@ export class SceneController {
     readonly #markers: Record<Source, Mesh>;
     readonly #traces: Record<Source, TraceLine>;
     readonly #path: TraceLine;
+    readonly #regions: Record<RegionLayer, Region[]> = { defects: [], zones: [] };
     readonly #frameAxes = new AxesHelper(0.6);
     #mode: ViewMode = "3d";
     #urdf: UrdfModel | null = null;
@@ -104,6 +110,8 @@ export class SceneController {
             live: layer("live"),
             replay: layer("replay"),
             path: layer("path"),
+            defects: layer("defects"),
+            zones: layer("zones"),
         };
         const grid = new GridHelper(100, 100, 0x4a4a4a, 0x2a2a2a);
         grid.rotation.x = Math.PI / 2;
@@ -211,6 +219,39 @@ export class SceneController {
         this.invalidate();
     }
 
+    setRegions(layer: RegionLayer, regions: Region[], selectedId: string | null): void {
+        this.#clear(layer);
+        this.#regions[layer] = regions;
+        if (regions.length > 0) this.#layers[layer].add(regionGroup(regions, selectedId));
+        this.invalidate();
+    }
+
+    /** The region at a point of the page, if its layer is shown. */
+    regionAt(clientX: number, clientY: number): Region | null {
+        const { left, top, width, height } = this.#renderer.domElement.getBoundingClientRect();
+        const camera = this.#mode === "3d" ? this.#perspective : this.#orthographic;
+        camera.updateMatrixWorld();
+        const caster = new Raycaster();
+        const [x, y] = [(clientX - left) / width, (clientY - top) / height];
+        caster.setFromCamera(new Vector2(2 * x - 1, 1 - 2 * y), camera);
+        const { origin, direction } = caster.ray.applyMatrix4(this.#world.clone().invert());
+        const distance = -origin.z / direction.z;
+        if (!(distance > 0) || !Number.isFinite(distance)) return null;
+        const point = origin.addScaledVector(direction, distance);
+        const shown = (["defects", "zones"] as const).filter((name) => this.#layers[name].visible);
+        return regionAt(
+            shown.flatMap((name) => this.#regions[name]),
+            point.x,
+            point.y,
+        );
+    }
+
+    lookAt({ center, radiusM }: Region): void {
+        const point = new Vector3(...center, 0).applyMatrix4(this.#world);
+        this.#moveTo(point, Math.max(1.5, 2 * radiusM));
+        this.invalidate();
+    }
+
     setPath(path: Trace): void {
         this.#path.set(path);
         this.invalidate();
@@ -234,8 +275,9 @@ export class SceneController {
         if (drives) {
             this.#world.identity();
             if (this.#reference === "odom" && inTf) this.#world.copy(inTf).invert();
-            setMatrix(this.#layers.map, this.#world);
-            setMatrix(this.#layers.world, this.#world);
+            for (const name of ["map", "world", "defects", "zones"] as const) {
+                setMatrix(this.#layers[name], this.#world);
+            }
         }
         // Without TF the odometry is taken for the fixed frame, whichever that is.
         const odom = inTf?.premultiply(this.#world) ?? new Matrix4();

@@ -71,6 +71,7 @@ const READER_IDLE_MS = 15_000;
 export class ReplayService implements OnApplicationBootstrap, OnModuleDestroy {
     readonly #logger = new Logger(ReplayService.name);
     readonly #runs = new Map<string, Run>();
+    readonly #analyses = new Set<McapReader>();
     readonly #readers = new Map<string, { reader: McapReader; timer: NodeJS.Timeout }>();
     #cleaner: NodeJS.Timeout | undefined;
     #closing = false;
@@ -98,6 +99,7 @@ export class ReplayService implements OnApplicationBootstrap, OnModuleDestroy {
         this.#closing = true;
         clearInterval(this.#cleaner);
         const readers = [...this.#runs.values()].map(({ reader }) => reader);
+        readers.push(...this.#analyses);
         for (const { reader, timer } of this.#readers.values()) {
             clearTimeout(timer);
             readers.push(reader);
@@ -252,6 +254,13 @@ export class ReplayService implements OnApplicationBootstrap, OnModuleDestroy {
 
     /** TF of the latest recording of the session that is ready. */
     async tf(sessionId: string): Promise<BagTf & { recordedTo: string | null }> {
+        const recording = await this.#recording(this.latest(sessionId));
+        const tf = await this.#use(recording, (reader) => reader.tf());
+        return { ...tf, recordedTo: toRange(recording.bag)?.to ?? null };
+    }
+
+    /** The latest recording of the session that is ready. */
+    latest(sessionId: string): string {
         requireSession(this.db, sessionId);
         const row = this.db.get(
             `SELECT id FROM recordings WHERE session_id = ? AND state = 'READY'
@@ -261,9 +270,28 @@ export class ReplayService implements OnApplicationBootstrap, OnModuleDestroy {
         if (!row) {
             throw new ApiException("CONFLICT", `Session ${sessionId} has no READY recording`);
         }
-        const recording = await this.#recording(row.id as string);
-        const tf = await this.#use(recording, (reader) => reader.tf());
-        return { ...tf, recordedTo: toRange(recording.bag)?.to ?? null };
+        return row.id as string;
+    }
+
+    /** Reads for a diagnosis, in a process of its own so that no replay has to wait for it. */
+    async analyze<T>(
+        sessionId: string,
+        recordingId: string,
+        work: (reader: McapReader) => Promise<T>,
+    ): Promise<T> {
+        const recording = await this.#recordingOf(sessionId, recordingId);
+        if (this.#closing) throw new ApiException("UNAVAILABLE", "The server is shutting down");
+        const reader = this.#open(recording, this.config.replay.analysisTimeoutMs);
+        this.#analyses.add(reader);
+        try {
+            return await work(reader);
+        } catch (error) {
+            this.#logger.error(`Recording ${recordingId}: ${errorMessage(error)}`);
+            throw new ApiException("UNAVAILABLE", "The recording cannot be read", { cause: error });
+        } finally {
+            this.#analyses.delete(reader);
+            await reader.close();
+        }
     }
 
     diagnostics(): { runs: number; clients: number; readers: number } {
@@ -271,7 +299,7 @@ export class ReplayService implements OnApplicationBootstrap, OnModuleDestroy {
         return {
             runs: runs.length,
             clients: runs.reduce((sum, { clients }) => sum + clients.size, 0),
-            readers: runs.length + this.#readers.size,
+            readers: runs.length + this.#readers.size + this.#analyses.size,
         };
     }
 
@@ -323,9 +351,9 @@ export class ReplayService implements OnApplicationBootstrap, OnModuleDestroy {
         };
     }
 
-    #open({ bagPath }: Recording): McapReader {
-        const { readerCommand, requestTimeoutMs } = this.config.replay;
-        return new McapReader(readerCommand ?? DEFAULT_READER_COMMAND, bagPath, requestTimeoutMs);
+    #open({ bagPath }: Recording, timeoutMs = this.config.replay.requestTimeoutMs): McapReader {
+        const { readerCommand } = this.config.replay;
+        return new McapReader(readerCommand ?? DEFAULT_READER_COMMAND, bagPath, timeoutMs);
     }
 
     async #use<T>(recording: Recording, work: (reader: McapReader) => Promise<T>): Promise<T> {

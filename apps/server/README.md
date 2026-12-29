@@ -1,6 +1,6 @@
 # @rais/server
 
-RAIS 플랫폼 서버다. `@rais/sdk`로 Odometry를 받아 SQLite에 저장하고, WebSocket으로 전달하며, `ros2 bag record`로 MCAP을 기록하고, Nav2 Abort 전후의 데이터를 번들로 남긴다. v0.3부터 기록을 재생하고, 모델과 지도 파일을 보관하며, `services/ai`에 STEP 변환과 URDF/TF 검증을 맡긴다. REST와 WebSocket 형식은 [서비스 계약](../../docs/specification/service-contracts.md)을 따른다.
+RAIS 플랫폼 서버다. `@rais/sdk`로 Odometry를 받아 SQLite에 저장하고, WebSocket으로 전달하며, `ros2 bag record`로 MCAP을 기록하고, Nav2 Abort 전후의 데이터를 번들로 남긴다. v0.3부터 기록을 재생하고, 모델과 지도 파일을 보관하며, `services/ai`에 STEP 변환과 URDF/TF 검증을 맡긴다. v0.4부터 SLAM 지도 결함과 Nav2 Abort 원인 분석도 맡기고 리포트와 위험 구역을 저장한다. REST와 WebSocket 형식은 [서비스 계약](../../docs/specification/service-contracts.md)을 따른다.
 
 ## 실행
 
@@ -21,7 +21,7 @@ RAIS_CONFIG=$PWD/apps/server/config.json npm start -w @rais/server
 | `RAIS_AI_STAGING_DIR` | `ai.stagingDir` | `<dataDir>/staging` |
 | `RAIS_WEB_DIR` | `webDir`. 빌드한 Studio(`apps/web/dist`) | 없음. API만 제공 |
 
-STEP을 변환하려면 `services/ai`도 같은 `RAIS_AI_STAGING_DIR`로 실행한다. AI 엔진이 꺼져 있어도 변환과 URDF/TF 검증을 뺀 나머지는 동작한다.
+STEP을 변환하려면 `services/ai`도 같은 `RAIS_AI_STAGING_DIR`로 실행한다. AI 엔진이 꺼져 있어도 변환, URDF/TF 검증, 진단을 뺀 나머지는 동작한다.
 
 **인증이 아직 없다.** 기본값은 `127.0.0.1`이며, 다른 주소로 열면 그 주소에 닿는 누구나 접근할 수 있다. 브라우저 요청은 이 컴퓨터와 `allowedOrigins`의 Origin만 받는다.
 
@@ -30,7 +30,7 @@ STEP을 변환하려면 `services/ai`도 같은 `RAIS_AI_STAGING_DIR`로 실행�
 | 명령(저장소 루트) | 내용 |
 | --- | --- |
 | `npm run test:server` | 가짜 SDK, recorder, MCAP reader, AI 엔진. ROS가 필요 없다. |
-| `npm run test:server:ros` | 실제 `@rais/sdk`, `ros2 bag record`, Nav2 액션, MCAP 재생과 비발행 확인. 먼저 `npm run build`가 필요하다. |
+| `npm run test:server:ros` | 실제 `@rais/sdk`, `ros2 bag record`, Nav2 액션, MCAP 재생과 비발행 확인, 실제 AI 엔진을 쓴 진단. 먼저 `npm run build`가 필요하다. |
 
 `RAIS_TEST_DOMAIN_ID`(기본 77)로 Domain을, `RMW_IMPLEMENTATION`으로 RMW를 정한다. 동시에 실행할 때는 Domain을 나눈다.
 
@@ -77,3 +77,12 @@ STEP을 변환하려면 `services/ai`도 같은 `RAIS_AI_STAGING_DIR`로 실행�
 - 파일 하나의 한도는 256 MiB다(`assets.maxFileBytes`). STEP은 AI 엔진과 같은 32 MiB(`assets.maxStepBytes`)이며 넘으면 업로드가 400으로 거부된다.
 - URDF/TF 검증에서 AI 엔진의 `INVALID_ARGUMENT`는 400, 그 밖의 오류와 연결 실패는 503이다.
 - `sessionId`로 검증하려면 `READY` 기록이 있어야 한다(없으면 409). 지연 통계에서 기록 시각과 1시간 넘게 차이 나는 stamp는 뺀다.
+
+### 진단
+
+- 스캔, TF, `cmd_vel`, costmap은 MCAP에서 읽는다. 진단하려면 `nav2`의 토픽이나 `recordTopics`에 `/tf`, `/tf_static`, `/scan`, `/cmd_vel`, local costmap을 넣어 기록한다. 없는 자료는 리포트의 `missing`에 적힌다.
+- 기록을 읽는 프로세스는 재생용과 따로 띄우고 분석이 끝나면 끝낸다. 재생과 같은 [`ros/mcap_reader.py`](ros/mcap_reader.py)이며 ROS에 연결하지 않는다.
+- Abort는 번들의 시간창과 관계없이 최소 앞 20초, 뒤 1초를 읽는다. `READY` 기록이 없으면 번들의 Odometry만으로 분석하고 `recordingId`는 `null`이다.
+- 지도 프레임의 이름은 `map`으로 고정돼 있다.
+- 리포트와 위험 구역은 한 트랜잭션에서 바꾼다. 같은 번들을 다시 분석하면 새 리포트가 생기고 위험 구역에는 가장 새 것만 센다.
+- 기록을 읽는 시간은 `replay.analysisTimeoutMs`, AI 엔진을 기다리는 시간은 `ai.diagnosticsTimeoutMs`로 제한한다.

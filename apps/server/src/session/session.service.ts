@@ -13,6 +13,7 @@ import {
     type EventLog,
     type MetricObservation,
     type Session,
+    type SessionDetail,
     type TopicRegistry,
 } from "@rais/contracts";
 import { BlackboxService } from "../blackbox/blackbox.service.js";
@@ -213,6 +214,27 @@ export class SessionService
 
     get(id: string): Session {
         return this.toSession(requireSession(this.db, id));
+    }
+
+    detail(id: string): SessionDetail {
+        const topics = this.db.all(
+            "SELECT * FROM topic_registry WHERE session_id = ? ORDER BY name, message_type",
+            id,
+        );
+        return {
+            ...this.get(id),
+            topics: topics.map((row) => ({
+                id: row.id as string,
+                name: row.name as string,
+                messageType: row.message_type as string,
+                qos: {
+                    reliability: row.qos_reliability,
+                    durability: row.qos_durability,
+                    depth: Number(row.qos_depth),
+                } as TopicRegistry["qos"],
+                unit: row.unit as string | null,
+            })),
+        };
     }
 
     toSession(row: Row): Session {

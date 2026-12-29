@@ -8,6 +8,8 @@ import { AI_HTTP_ROUTES, type AiHttpRequest } from "@rais/contracts";
 type Answer = { status: number; body: unknown };
 type Convert = AiHttpRequest<"stepToGltf">["body"];
 type Validate = AiHttpRequest<"validateUrdfTf">["body"];
+export type SlamMap = AiHttpRequest<"analyzeSlamMap">["body"];
+export type Abort = AiHttpRequest<"analyzeAbort">["body"];
 
 export class FakeAi {
     readonly requests: { path: string; body: any }[] = [];
@@ -18,6 +20,14 @@ export class FakeAi {
     validate: (body: Validate) => Answer | Promise<Answer> = () => ({
         status: 200,
         body: { status: "PASS", summary: "No issues", issues: [] },
+    });
+    slamMap: (body: SlamMap) => Answer | Promise<Answer> = () => ({
+        status: 200,
+        body: slamAnalysis(),
+    });
+    abort: (body: Abort) => Answer | Promise<Answer> = () => ({
+        status: 200,
+        body: { analysis: abortAnalysis(), riskZones: null },
     });
     readonly #server: Server;
     url = "";
@@ -32,11 +42,18 @@ export class FakeAi {
             request.on("end", async () => {
                 const body = JSON.parse(Buffer.concat(chunks).toString());
                 this.requests.push({ path: request.url!, body });
-                const { stepToGltf, validateUrdfTf } = AI_HTTP_ROUTES;
-                const answer =
-                    request.url === stepToGltf.path
-                        ? await this.convert(stepToGltf.request.parse({ body }).body)
-                        : await this.validate(validateUrdfTf.request.parse({ body }).body);
+                const routes = AI_HTTP_ROUTES;
+                const answers: Record<string, () => Answer | Promise<Answer>> = {
+                    [routes.stepToGltf.path]: () =>
+                        this.convert(routes.stepToGltf.request.parse({ body }).body),
+                    [routes.validateUrdfTf.path]: () =>
+                        this.validate(routes.validateUrdfTf.request.parse({ body }).body),
+                    [routes.analyzeSlamMap.path]: () =>
+                        this.slamMap(routes.analyzeSlamMap.request.parse({ body }).body),
+                    [routes.analyzeAbort.path]: () =>
+                        this.abort(routes.analyzeAbort.request.parse({ body }).body),
+                };
+                const answer = await answers[request.url!]!();
                 response.writeHead(answer.status, { "content-type": "application/json" });
                 response.end(JSON.stringify(answer.body));
             });
@@ -76,4 +93,47 @@ export class FakeAi {
 export const aiError = (status: number, code: string, message: string): Answer => ({
     status,
     body: { code, message, requestId: "ai-1" },
+});
+
+export const slamAnalysis = (changes: object = {}) => ({
+    status: "OK",
+    summary: "0 defect(s) found by 2 of 4 checks",
+    checks: ["DRIFT", "GHOST_OBSTACLE", "DOUBLE_WALL", "CORRIDOR_SKEW"].map((kind, i) => ({
+        kind,
+        state: i < 2 ? "NO_DATA" : "CHECKED",
+        reason: i < 2 ? "No scans" : null,
+    })),
+    defects: [],
+    parameterPatches: [],
+    scanMatch: null,
+    missing: [],
+    engineVersion: "fake/1",
+    ...changes,
+});
+
+const CAUSES = [
+    "LOCALIZATION_DRIFT",
+    "COSTMAP_INFLATION",
+    "PLANNER_OSCILLATION",
+    "KINEMATICS_LIMIT",
+    "SENSOR_TF_FAULT",
+];
+
+export const abortAnalysis = (changes: object = {}) => ({
+    status: "CLASSIFIED",
+    rootCause: CAUSES[0],
+    confidence: 0.9,
+    summary: "The robot jumped",
+    candidates: CAUSES.map((cause, i) => ({ cause, score: 0.9 - i / 10 })),
+    ruleCause: CAUSES[0],
+    modelCause: CAUSES[0],
+    evidence: [],
+    parameterPatches: [],
+    location: null,
+    missing: [],
+    sampleCounts: {},
+    featureSchemaVersion: "fake/1",
+    ruleVersion: "fake/1",
+    modelVersion: "fake/1",
+    ...changes,
 });

@@ -49,7 +49,7 @@ export class SessionController {
     get(
         @ContractRequest("getSession") { params }: RestRequest<"getSession">,
     ): RestResponse<"getSession"> {
-        return this.sessions.get(params.sessionId);
+        return this.sessions.detail(params.sessionId);
     }
 
     @ContractRoute("createSession")
@@ -131,6 +131,6 @@ export class RobotController {
     imports: [RecordingModule, BlackboxModule],
     controllers: [SessionController, RobotController],
     providers: [RobotService, SessionService],
-    exports: [SessionService],
+    exports: [RobotService, SessionService],
 })
 export class SessionModule {}

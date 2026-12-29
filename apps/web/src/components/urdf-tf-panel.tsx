@@ -10,6 +10,7 @@ import { useState } from "react";
 import { api, messageOf } from "../api/client.ts";
 import { formatDate, nsToMs } from "../data/time.ts";
 import { usePolling } from "../hooks/use-polling.ts";
+import { SEVERITY_TONES } from "./diagnosis-parts.tsx";
 import { Badge, Empty, ErrorText, type Tone } from "./ui.tsx";
 
 const STATUS_TONES: Record<UrdfTfReport["status"], Tone> = {
@@ -177,13 +178,6 @@ export function UrdfTfPanel(props: {
         </>
     );
 }
-
-const SEVERITY_TONES: Record<UrdfTfIssue["severity"], Tone> = {
-    CRITICAL: "critical",
-    ERROR: "critical",
-    WARNING: "warning",
-    INFO: "info",
-};
 
 function IssueRow(props: {
     issue: UrdfTfIssue;

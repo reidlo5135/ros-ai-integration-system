@@ -1,13 +1,16 @@
-import type { Asset, ReplayPlayback, Session, UrdfTfReport } from "@rais/contracts";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import type { AbortReport, Asset, ReplayPlayback, Session, UrdfTfReport } from "@rais/contracts";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Mesh, type MeshBasicMaterial } from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/app.tsx";
 import {
     abortBundle,
+    abortReport,
     AMR,
     asset,
+    defect,
+    detail,
     FakeApi,
     FakeSocket,
     fixture,
@@ -19,9 +22,10 @@ import {
     page,
     recording,
     Refusal,
+    riskZone,
     run,
     session,
-    storedSample,
+    slamReport,
     tfFrame,
     transform,
     windowPage,
@@ -64,8 +68,8 @@ beforeEach(() => {
         },
         getFeature: AMR,
         listSessions: () => page(sessions),
-        getSession: ({ params }: Call) => sessions.find(({ id }) => id === params.sessionId),
-        listTelemetry: windowPage([storedSample]),
+        getSession: ({ params }: Call) =>
+            detail(sessions.find(({ id }) => id === params.sessionId)!),
         listEvents: ({ params }: Call) =>
             windowPage(
                 params.sessionId === "ses-1"
@@ -88,6 +92,9 @@ beforeEach(() => {
         listAssets: () => page(assets),
         getAssetContent: ({ params }: Call) => files[params.assetId!],
         listUrdfTfReports: page([]),
+        listAbortReports: page([]),
+        listRiskZones: page([]),
+        listSlamMapReports: page([]),
         getReplayInfo: ({ params }: Call) => ({
             sessionId: params.sessionId,
             recordings: params.sessionId === "ses-1" ? [recording] : [],
@@ -405,5 +412,147 @@ describe("URDF and TF", () => {
         await user.selectOptions(within(panel).getByRole("combobox"), "ast-urdf");
         await press("검증 실행");
         expect(await screen.findByText(/The AI engine is off/)).toBeDefined();
+    });
+});
+
+describe("diagnostics", () => {
+    const layer = (name: string) => FakeRenderer.last!.layer(name).children;
+    const openDiagnosis = async (name: string) => {
+        await tab(/AI 진단/);
+        await press(name);
+        return screen.getByRole("tabpanel", { name: "AI 진단" });
+    };
+
+    it("checks a map, shows its defects on it and recommends parameters", async () => {
+        assets = [
+            asset("ast-map", "slam_map_yaml", "map.yaml"),
+            asset("ast-image", "slam_map_image", "map.pgm"),
+        ];
+        const reports = [slamReport("slr-1", [])];
+        api.answers.getAssetContent = ({ params }: Call) =>
+            fixture(params.assetId === "ast-map" ? "map.yaml" : "map.pgm");
+        api.answers.listSlamMapReports = () => page(reports);
+        api.answers.analyzeSlamMap = () => {
+            const created = slamReport("slr-2", [
+                defect("d-1", "DOUBLE_WALL", 3, 1),
+                defect("d-2", "CORRIDOR_SKEW", -4, 2),
+            ]);
+            reports.push(created);
+            return created;
+        };
+        render(<App />);
+        await choose("세션", "ses-1");
+        const panel = await openDiagnosis("지도 결함");
+        await user.selectOptions(await within(panel).findByLabelText("지도"), "ast-map");
+        await waitFor(() => expect(layer("map")).toHaveLength(1));
+        await press("지도 검사");
+        expect(api.of("analyzeSlamMap")[0]!.body).toEqual({
+            mapAssetId: "ast-map",
+            sessionId: "ses-1",
+        });
+        const defects = await within(panel).findByRole("list", { name: "결함" });
+        expect(within(defects).getAllByRole("listitem")).toHaveLength(2);
+        const checks = within(panel).getByRole("table", { name: "검사 항목" });
+        expect(checks.textContent).toMatch(/유령 장애물.*자료 없음.*no scans.*이중 벽.*1건/);
+        await waitFor(() => expect(layer("defects")[0]!.children).toHaveLength(4));
+
+        const patches = within(panel).getByRole("region", { name: "파라미터 추천" });
+        expect(patches.textContent).toMatch(/- 3.*확인하지 못함.*\+ 5 m/);
+        expect(within(patches).queryAllByRole("button")).toEqual([]);
+
+        const { x } = FakeRenderer.last!.camera!.position.clone();
+        await press(/A defect at -4/);
+        await waitFor(() => expect(FakeRenderer.last!.camera!.position.x).toBeLessThan(x));
+        expect((await button(/A defect at -4/)).getAttribute("aria-pressed")).toBe("true");
+
+        // Only the map, and an older report without defects
+        await user.click(within(panel).getByLabelText(/스캔과 비교/));
+        await press("지도 검사");
+        await waitFor(() =>
+            expect(api.of("analyzeSlamMap").at(-1)!.body).toEqual({ mapAssetId: "ast-map" }),
+        );
+        const older = within(panel).getByRole("region", { name: "이전 검사" });
+        await user.click(within(older).getByRole("button", { name: /결함 없음/ }));
+        await waitFor(() => expect(layer("defects")).toEqual([]));
+    });
+
+    it("explains an abort and collects the risk zones", async () => {
+        let zones: (typeof riskZone)[] = [];
+        const reports: AbortReport[] = [];
+        api.answers.listAbortReports = () => page(reports);
+        api.answers.listRiskZones = () => page(zones);
+        api.answers.analyzeAbort = () => {
+            zones = [riskZone];
+            reports.push(abortReport(`abr-${reports.length + 1}`));
+            return reports.at(-1);
+        };
+        render(<App />);
+        await choose("세션", "ses-1");
+        const panel = await openDiagnosis("Abort 원인");
+        await user.click((await within(panel).findByText("분석 전")).closest("button")!);
+        await press("원인 분석");
+        expect(api.of("analyzeAbort")[0]!.body).toEqual({ bundleId: "box-1" });
+        const causes = await within(panel).findByRole("region", { name: "원인 후보" });
+        expect(causes.textContent).toMatch(/센서·TF 이상.*0\.80.*모델: 위치 추정 이탈/);
+        const evidence = within(panel).getByRole("region", { name: "근거" });
+        expect(evidence.textContent).toMatch(/Longest gap.*2\.100 s.*0\.500/);
+        expect(within(panel).getByText(/기준 안에 있는 지표 1개/)).toBeDefined();
+        expect(
+            within(panel).getByRole("region", { name: "확인하지 못한 자료" }).textContent,
+        ).toContain("costmap");
+        // The zone, and where the robot was
+        await waitFor(() => expect(layer("zones")[0]!.children).toHaveLength(4));
+        await press("위치 보기");
+        await press("위험 구역");
+        const zone = await within(panel).findByRole("button", { name: /센서·TF 이상/ });
+        expect(zone.textContent).toMatch(/Abort 2건.*0\.49/);
+        await user.click(zone);
+        expect(zone.getAttribute("aria-pressed")).toBe("true");
+    });
+
+    it("analyzes all aborts that are left, and stops at the first failure", async () => {
+        const ids = ["box-1", "box-2", "box-3"];
+        api.answers.listSessionBlackbox = page([
+            ...ids.map((id) => ({ ...abortBundle, id })),
+            { ...abortBundle, id: "box-4", state: "CAPTURING", observedRange: null },
+        ]);
+        api.answers.analyzeAbort = ({ body }: Call) => {
+            const { bundleId } = body as { bundleId: string };
+            return bundleId === "box-1"
+                ? new Refusal(503, "UNAVAILABLE", "The AI engine is off")
+                : abortReport(`abr-${bundleId}`, { bundleId });
+        };
+        render(<App />);
+        await choose("세션", "ses-1");
+        await openDiagnosis("Abort 원인");
+        await press("분석하지 않은 Abort 3건 분석");
+        expect(await screen.findByText(/The AI engine is off/)).toBeDefined();
+        expect(api.of("analyzeAbort").map(({ body }) => body)).toEqual(
+            ids.toReversed().map((bundleId) => ({ bundleId })),
+        );
+    });
+
+    it("opens what is pressed in the viewport", async () => {
+        api.answers.listRiskZones = page([riskZone]);
+        render(<App />);
+        await waitFor(() => expect(layer("zones")).toHaveLength(1));
+        await press("2D");
+        const canvas = FakeRenderer.last!.domElement;
+        vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 800, 600));
+        await press("전체 보기"); // the zone is all there is
+        fireEvent.pointerMove(canvas, { clientX: 400, clientY: 300 });
+        expect((await screen.findByRole("tooltip")).textContent).toContain("Abort 2건");
+        fireEvent.pointerMove(canvas, { clientX: 1, clientY: 1 });
+        expect(screen.queryByRole("tooltip")).toBeNull();
+        // Turning the view is no click.
+        fireEvent.pointerDown(canvas, { clientX: 300, clientY: 300 });
+        fireEvent.click(canvas, { clientX: 400, clientY: 300 });
+        expect(screen.queryByRole("tabpanel", { name: "AI 진단" })).toBeNull();
+        fireEvent.pointerDown(canvas, { clientX: 400, clientY: 300 });
+        fireEvent.click(canvas, { clientX: 400, clientY: 300 });
+        const panel = await screen.findByRole("tabpanel", { name: "AI 진단" });
+        expect(screen.queryByRole("tooltip")).toBeNull();
+        const zone = within(panel).getByRole("button", { name: /센서·TF 이상/ });
+        expect(zone.getAttribute("aria-pressed")).toBe("true");
     });
 });

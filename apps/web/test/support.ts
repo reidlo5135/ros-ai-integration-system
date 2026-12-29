@@ -2,13 +2,18 @@ import {
     REST_API_PREFIX,
     STUDIO_REST_ROUTES,
     type AbortBlackboxBundle,
+    type AbortReport,
     type Asset,
     type FeatureManifest,
     type ReplayFrame,
     type ReplayInfo,
     type ReplayPlayback,
     type ReplayRun,
+    type RiskZone,
     type Session,
+    type SessionDetail,
+    type SlamDefect,
+    type SlamMapReport,
     type StudioRestRoute,
     type TfTransform,
 } from "@rais/contracts";
@@ -168,6 +173,21 @@ export function session(id: string, state: Session["state"], startMs = 0): Sessi
     } as Session;
 }
 
+export const ODOM = "top-odom";
+export const detail = (of: Session): SessionDetail => ({
+    ...of,
+    topics: [
+        ["top-scan", "/scan", "sensor_msgs/msg/LaserScan"],
+        [ODOM, "/odom", "nav_msgs/msg/Odometry"],
+    ].map(([id, name, messageType]) => ({
+        id: id!,
+        name: name!,
+        messageType: messageType!,
+        qos: { reliability: "reliable", durability: "volatile", depth: 10 },
+        unit: null,
+    })),
+});
+
 export function asset(id: string, kind: Asset["kind"], fileName: string): Asset {
     return {
         id,
@@ -180,7 +200,6 @@ export function asset(id: string, kind: Asset["kind"], fileName: string): Asset 
     } as Asset;
 }
 
-export const ODOM = "top-odom";
 export const TF = "top-tf";
 export const TF_STATIC = "top-tf-static";
 export const recording: ReplayInfo["recordings"][number] = {
@@ -302,12 +321,6 @@ export function observation(metric: string, ms: number, value: number | null, se
         native: { subscriptionId: 1, sequence },
     };
 }
-export const storedSample = {
-    ...observation("position.x", 0, 1, 1),
-    id: "0000000000000001",
-    sessionId: "ses-1",
-};
-
 export const abortBundle = {
     id: "box-1",
     sessionId: "ses-1",
@@ -341,3 +354,137 @@ export const abortBundle = {
     parameterSnapshots: [],
     issues: ["scan is not observed"],
 } as unknown as AbortBlackboxBundle;
+
+export function defect(id: string, kind: SlamDefect["kind"], x: number, y: number): SlamDefect {
+    const [minX, minY, maxX, maxY] = [x - 1, y - 0.5, x + 1, y + 0.5];
+    return {
+        id,
+        kind,
+        severity: "WARNING",
+        confidence: 0.8,
+        region: {
+            boundingBox: { minX, minY, maxX, maxY },
+            polygon: [
+                { x: minX, y: minY },
+                { x: maxX, y: minY },
+                { x: maxX, y: maxY },
+                { x: minX, y: maxY },
+            ],
+        },
+        message: `A defect at ${x}`,
+        evidence: { gapM: 0.2 },
+        suggestion: "Map this part again",
+    };
+}
+
+export function slamReport(id: string, defects: SlamDefect[]): SlamMapReport {
+    return {
+        id,
+        schemaVersion: 1,
+        mapAssetId: "ast-map",
+        imageAssetId: "ast-image",
+        sessionId: null,
+        recordingId: null,
+        frameId: "map",
+        observedRange: null,
+        analyzedAtUnixNs: ns(0),
+        status: defects.length > 0 ? "DEFECTS_FOUND" : "OK",
+        summary: `${defects.length} defect(s)`,
+        checks: (["DRIFT", "GHOST_OBSTACLE", "DOUBLE_WALL", "CORRIDOR_SKEW"] as const).map(
+            (kind, i) => ({
+                kind,
+                state: i < 2 ? "NO_DATA" : "CHECKED",
+                reason: i < 2 ? "no scans" : null,
+            }),
+        ),
+        defects,
+        parameterPatches:
+            defects.length > 0
+                ? [
+                      {
+                          node: "slam_toolbox",
+                          parameter: "loop_search_maximum_distance",
+                          currentValue: 3,
+                          basis: "UPSTREAM_DEFAULT",
+                          recommendedValue: 5,
+                          unit: "m",
+                          reason: "Close loops from further away",
+                      },
+                  ]
+                : [],
+        scanMatch: null,
+        missing: [],
+        engineVersion: "slam-map-rules/1.0.0",
+    };
+}
+
+export function abortReport(id: string, change: Partial<AbortReport> = {}): AbortReport {
+    const causes = [
+        "SENSOR_TF_FAULT",
+        "LOCALIZATION_DRIFT",
+        "COSTMAP_INFLATION",
+        "PLANNER_OSCILLATION",
+        "KINEMATICS_LIMIT",
+    ] as const;
+    return {
+        id,
+        schemaVersion: 1,
+        bundleId: "box-1",
+        sessionId: "ses-1",
+        robotId: "amr-1",
+        recordingId: "rec-1",
+        occurredAtUnixNs: ns(8_000),
+        analyzedAtUnixNs: ns(20_000),
+        range: { from: ns(0), to: ns(10_000) },
+        status: "CLASSIFIED",
+        rootCause: causes[0],
+        confidence: 0.8,
+        summary: "The laser fell silent",
+        candidates: causes.map((cause, i) => ({ cause, score: i === 0 ? 0.8 : 0.05 })),
+        ruleCause: causes[0],
+        modelCause: causes[1],
+        evidence: [
+            {
+                feature: "scan-gap",
+                value: 2.1,
+                unit: "s",
+                threshold: 0.5,
+                exceeded: true,
+                supports: causes[0],
+                message: "Longest gap between scans",
+            },
+            {
+                feature: "localization-jump",
+                value: 0.01,
+                unit: "m",
+                threshold: 0.3,
+                exceeded: false,
+                supports: causes[1],
+                message: "Largest jump of the pose",
+            },
+        ],
+        parameterPatches: [],
+        location: { x: 2, y: 1, yaw: 0, frameId: "map", uncertaintyM: 0.05 },
+        missing: ["costmap"],
+        sampleCounts: { scan: 12 },
+        featureSchemaVersion: "abort-features/1",
+        ruleVersion: "abort-rules/1.1.0",
+        modelVersion: "abort-softmax/1.0.0",
+        ...change,
+    };
+}
+
+export const riskZone: RiskZone = {
+    id: "zone-1",
+    robotId: "amr-1",
+    frameId: "map",
+    center: { x: 2, y: 1 },
+    radiusM: 0.5,
+    riskScore: 0.49,
+    abortCount: 2,
+    dominantCause: "SENSOR_TF_FAULT",
+    causes: [{ cause: "SENSOR_TF_FAULT", count: 2 }],
+    reportIds: ["abr-1", "abr-2"],
+    firstSeenAtUnixNs: ns(0),
+    lastSeenAtUnixNs: ns(8_000),
+};

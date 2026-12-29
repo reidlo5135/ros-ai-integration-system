@@ -2,6 +2,9 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import {
+    AiAbortRequestSchema,
+    AiSlamMapRequestSchema,
+    MAX_AI_BEAMS,
     ReplayFrameSchema,
     TfLatencyStatsSchema,
     TfTransformSchema,
@@ -27,6 +30,26 @@ const TfSchema = z.object({
     latency: z.array(TfLatencyStatsSchema),
 });
 
+const ScansSchema = AiSlamMapRequestSchema.pick({ scans: true, missing: true }).extend({
+    from: UnixNsSchema.nullable(),
+    to: UnixNsSchema.nullable(),
+});
+const WindowSchema = AiAbortRequestSchema.pick({
+    streams: true,
+    odometry: true,
+    command: true,
+    localization: true,
+    scans: true,
+    costmap: true,
+    missing: true,
+});
+
+/** Enough to compare a map with. More of them only take longer. */
+const MAX_SCANS = 400;
+const MAX_BEAMS = Math.min(360, MAX_AI_BEAMS);
+
+export type BagScans = z.infer<typeof ScansSchema>;
+export type BagWindow = z.infer<typeof WindowSchema>;
 export type BagFrame = z.infer<typeof BagFrameSchema>;
 export type BagTf = z.infer<typeof TfSchema>;
 
@@ -37,6 +60,16 @@ export interface FrameQuery {
     after: { t: string; k: number } | null;
     limit: number;
     topics: string[] | null;
+}
+
+/** Topics are guessed from their types where the name is null or not in the bag. */
+export interface WindowQuery {
+    from: string;
+    to: string;
+    trigger: string;
+    odometryTopic: string | null;
+    scanTopic: string | null;
+    costmapTopic: string | null;
 }
 
 export const DEFAULT_READER_COMMAND = [
@@ -94,6 +127,21 @@ export class McapReader {
 
     async tf(): Promise<BagTf> {
         return TfSchema.parse(await this.#request({ op: "tf" }));
+    }
+
+    /** Scans of the whole bag with the pose of the sensor in the map. */
+    async scans(scanTopic: string | null): Promise<BagScans> {
+        const request = { op: "scans", scanTopic, maxScans: MAX_SCANS, maxBeams: MAX_BEAMS };
+        const { id: _, ...scans } = (await this.#request(request)) as { id: number };
+        return ScansSchema.parse(scans);
+    }
+
+    /** What happened around a Nav2 abort. */
+    async window(query: WindowQuery): Promise<BagWindow> {
+        const { id: _, ...window } = (await this.#request({ op: "window", ...query })) as {
+            id: number;
+        };
+        return WindowSchema.parse(window);
     }
 
     async close(): Promise<void> {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { defectRegion, locationRegion, regionAt, zoneRegion } from "../src/data/diagnostics.ts";
 import { mapTexture, parseMapYaml, parsePgm, stem } from "../src/data/occupancy-map.ts";
 import { metricsFromFrame, metricsOf, toPose } from "../src/data/odometry.ts";
 import { parseSdf } from "../src/data/sdf.ts";
@@ -8,7 +9,7 @@ import { TfTree } from "../src/data/tf-tree.ts";
 import { formatElapsed, formatValue, msToNs, nsToMs } from "../src/data/time.ts";
 import { Trace } from "../src/data/trace.ts";
 import { cleanUrdf } from "../src/data/urdf.ts";
-import { AMR, fixture, odometry, transform } from "./support.ts";
+import { abortReport, AMR, defect, fixture, odometry, riskZone, transform } from "./support.ts";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 
@@ -177,9 +178,30 @@ describe("SLAM map", () => {
         expect(new Set([occupied, free, unknown]).size).toBe(3);
         expect(occupied).toBeGreaterThan(200);
         expect(reds(mapTexture(image, { ...info, negate: true }))[1]).toBe(occupied);
+        // The free_thresh of older map_saver versions takes its own unknown cells for free ones.
+        const older = { ...info, freeThresh: 0.25 };
+        expect(reds(mapTexture(image, older))).toEqual([occupied, free, unknown]);
+        const drawn = { ...image, pixels: Uint8Array.from([0, 250, 205]) };
+        expect(reds(mapTexture(drawn, older))).toEqual([occupied, free, free]);
     });
     it("compares file names without folder and extension", () => {
         expect(stem("package://robot/meshes/Plate.STEP")).toBe("plate");
+    });
+});
+
+describe("regions", () => {
+    const wall = defectRegion(defect("d-1", "DOUBLE_WALL", 2, 1));
+    const zone = zoneRegion(riskZone);
+
+    it("finds the smallest one at a point", () => {
+        const at = (x: number, y: number) => regionAt([wall, zone], x, y)?.id;
+        expect([at(2, 1), at(1.1, 1), at(2, 1.8)]).toEqual(["zone-1", "d-1", undefined]);
+    });
+    it("knows how large an uncertain position is, and that some are unknown", () => {
+        expect(locationRegion(abortReport("abr-1"))).toMatchObject({ radiusM: 0.15, heat: null });
+        expect(locationRegion(abortReport("abr-1", { location: null }))).toBeNull();
+        const unclear = abortReport("abr-1", { rootCause: null });
+        expect(locationRegion(unclear)!.title).toContain("원인 미확정");
     });
 });
 

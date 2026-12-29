@@ -4,6 +4,7 @@ import { AiBridgeModule } from "./ai-bridge/ai-bridge.module.js";
 import { AssetModule } from "./asset/asset.module.js";
 import { ApiExceptionFilter, ContractResponseInterceptor, requestGuard } from "./common/http.js";
 import { SERVER_CONFIG, type ServerConfig } from "./config.js";
+import { DiagnosticsModule } from "./diagnostics/diagnostics.module.js";
 import { FeatureRegistryModule } from "./feature-registry/feature-registry.module.js";
 import { JobModule } from "./job/job.module.js";
 import { OpsModule } from "./ops/ops.module.js";
@@ -43,6 +44,7 @@ export class AppModule {
                 ReplayModule,
                 AssetModule,
                 AiBridgeModule,
+                DiagnosticsModule,
                 OpsModule,
             ],
         };

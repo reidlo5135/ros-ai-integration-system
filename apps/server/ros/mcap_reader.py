@@ -11,10 +11,15 @@ Unix ns as strings; "t" is the time of recording.
         -> {"id", "frames": [...], "done"}
     {"id", "op": "tf"}
         -> {"id", "capturedAt" or null, "transforms": [...], "latency": [...]}
+    {"id", "op": "scans", "scanTopic" or null, "maxScans", "maxBeams"}
+        -> {"id", "scans": [...], "from" or null, "to" or null, "missing": [...]}
+    {"id", "op": "window", "from", "to", "trigger", "odometryTopic", "scanTopic", "costmapTopic"}
+        -> {"id", "streams", "odometry", "command", "localization", "scans", "costmap", "missing"}
     Any failure -> {"id", "error"}
 
 A frame is (t, k), where k numbers the odometry and TF messages with the same t in file order. It
-does not depend on the request, so it identifies a message.
+does not depend on the request, so it identifies a message. The last two are the input of services/ai
+as AI_HTTP_ROUTES of @rais/contracts describes it.
 """
 
 import json
@@ -162,9 +167,20 @@ class Bag:
         }
 
 
+    def diagnostics(self, request):
+        from bag_diagnostics import Diagnostics  # replays do not need it
+
+        return getattr(Diagnostics(self.reader), request["op"])(request)
+
+
 def main():
     bag = Bag(sys.argv[1])
-    operations = {"frames": bag.frames, "tf": bag.tf}
+    operations = {
+        "frames": bag.frames,
+        "tf": bag.tf,
+        "scans": bag.diagnostics,
+        "window": bag.diagnostics,
+    }
     for line in sys.stdin:
         request = json.loads(line)
         try:

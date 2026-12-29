@@ -1,6 +1,7 @@
 import type { Asset } from "@rais/contracts";
 import { useEffect, useRef, useState } from "react";
 import { assetContent, messageOf } from "../api/client.ts";
+import type { Region, RegionLayer } from "../data/diagnostics.ts";
 import { parseMapYaml, parsePgm, stem, type GrayImage } from "../data/occupancy-map.ts";
 import { parseSdf } from "../data/sdf.ts";
 import type { LiveFeed } from "../feeds/live-feed.ts";
@@ -25,10 +26,24 @@ const LAYERS: { name: LayerName; label: string; color?: string }[] = [
     { name: "robot", label: "URDF" },
     { name: "model", label: "glTF" },
     { name: "map", label: "SLAM Map" },
+    {
+        name: "defects",
+        label: "SLAM 결함 (주의·오류)",
+        color: "linear-gradient(90deg, #fbb315 50%, #dc3c3d 50%)",
+    },
+    {
+        name: "zones",
+        label: "위험 구역 (낮음–높음)",
+        color: "linear-gradient(90deg, #332f45, #9887ef)",
+    },
     { name: "world", label: "SDF" },
     { name: "grid", label: "격자" },
 ];
 const UPDATE_MS = 50;
+/** A press that moves further than this turns the view and selects nothing. */
+const CLICK_PX = 4;
+/** Room for the tooltip at the right edge. */
+const TOOLTIP_PX = 280;
 
 type AssetSlot = "urdf" | "gltf" | "map" | "world";
 interface Note {
@@ -44,9 +59,14 @@ export function Viewport(props: {
     selection: Selection;
     highlight: string | null;
     onHighlightResult: (found: boolean) => void;
+    regions: Record<RegionLayer, Region[]>;
+    /** The region to mark and to look at. */
+    focus: string | null;
+    onRegion: (region: Region) => void;
     children?: React.ReactNode;
 }) {
     const { mode, live, replay, assets, selection, highlight, onHighlightResult } = props;
+    const { regions, focus } = props;
     const host = useRef<HTMLDivElement>(null);
     const [scene, setScene] = useState<SceneController | null>(null);
     const [webglError, setWebglError] = useState<string | null>(null);
@@ -57,6 +77,8 @@ export function Viewport(props: {
     /** Counts loaded models, because a new one has to be placed and marked again. */
     const [models, setModels] = useState(0);
     const drawn = useRef("");
+    const pressed = useRef<{ x: number; y: number } | null>(null);
+    const [pointed, setPointed] = useState<{ region: Region; x: number; y: number } | null>(null);
 
     useEffect(() => {
         let controller: SceneController;
@@ -201,6 +223,33 @@ export function Viewport(props: {
         onHighlightResult(scene.highlightFound);
     }, [scene, highlight, mode, models, replay, onHighlightResult]);
 
+    useEffect(() => scene?.setRegions("defects", regions.defects, focus), [scene, regions, focus]);
+    useEffect(() => scene?.setRegions("zones", regions.zones, focus), [scene, regions, focus]);
+    const looked = useRef<string | null>(null);
+    useEffect(() => {
+        if (!scene) return;
+        // New data must not move the camera again.
+        const region = [...regions.defects, ...regions.zones].find(({ id }) => id === focus);
+        if (region && looked.current !== focus) scene.lookAt(region);
+        looked.current = region ? focus : null;
+    }, [scene, regions, focus]);
+
+    const point = ({ clientX, clientY, buttons }: React.PointerEvent) => {
+        const region = buttons === 0 ? scene?.regionAt(clientX, clientY) : null;
+        if (!region) return setPointed(null);
+        const { left, top, width } = host.current!.getBoundingClientRect();
+        const x = Math.min(clientX - left, width - TOOLTIP_PX);
+        setPointed({ region, x, y: clientY - top });
+    };
+    const click = ({ clientX: x, clientY: y }: React.MouseEvent) => {
+        const from = pressed.current;
+        if (!from || Math.hypot(x - from.x, y - from.y) > CLICK_PX) return;
+        const region = scene?.regionAt(x, y);
+        if (!region) return;
+        setPointed(null); // the view moves away from under the pointer
+        props.onRegion(region);
+    };
+
     const toggle = (name: LayerName) => {
         const next = new Set(hidden);
         if (!next.delete(name)) next.add(name);
@@ -210,7 +259,25 @@ export function Viewport(props: {
     const details = shownNotes.flatMap((note) => note.details ?? []);
     return (
         <section className="viewport" aria-label="디지털 트윈">
-            <div className="viewport-canvas" ref={host} />
+            <div
+                className={`viewport-canvas ${pointed ? "pointed" : ""}`}
+                ref={host}
+                onPointerMove={point}
+                onPointerLeave={() => setPointed(null)}
+                onPointerDownCapture={({ clientX: x, clientY: y }) => (pressed.current = { x, y })}
+                onClick={click}
+            />
+            {pointed && (
+                <div
+                    className="tooltip"
+                    role="tooltip"
+                    style={{ left: pointed.x + 14, top: pointed.y + 14 }}
+                >
+                    <b>{pointed.region.title}</b>
+                    <br />
+                    {pointed.region.detail}
+                </div>
+            )}
             {webglError && <Empty>이 브라우저에서 WebGL을 사용할 수 없습니다: {webglError}</Empty>}
             <div className="viewport-tools">
                 <div className="segmented" role="group" aria-label="보기">

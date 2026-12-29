@@ -77,14 +77,22 @@ export function parsePgm(bytes: Uint8Array): GrayImage {
     return { width, height, pixels };
 }
 
+/** What map_saver writes for an unknown cell. */
+const UNKNOWN_VALUE = 205;
+const SAVED_VALUES = new Set([0, UNKNOWN_VALUE, 254]);
+
 /** Free, occupied and unknown cells as a dark theme shows them. RGBA, first row at the bottom. */
 export function mapTexture(image: GrayImage, info: MapInfo): Uint8Array<ArrayBuffer> {
     const { width, height, pixels } = image;
     const rgba = new Uint8Array(4 * width * height);
+    // Before Jazzy map_saver stored a free_thresh of 0.25, which turns unknown cells into free ones.
+    const isSaved = pixels.every((value) => SAVED_VALUES.has(value));
     const colors = Array.from({ length: 256 }, (_, value) => {
         const occupancy = (info.negate ? value : 255 - value) / 255;
-        if (occupancy > info.occupiedThresh) return [226, 226, 226, 255];
-        if (occupancy < info.freeThresh) return [58, 62, 68, 255];
+        if (occupancy >= info.occupiedThresh) return [226, 226, 226, 255];
+        if (occupancy <= info.freeThresh && !(isSaved && value === UNKNOWN_VALUE)) {
+            return [58, 62, 68, 255];
+        }
         return [30, 31, 33, 255];
     });
     for (let y = 0; y < height; ++y) {

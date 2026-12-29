@@ -46,9 +46,12 @@ const all = Array.from({ length: 400 }, (_, n) => {
     };
 });
 
+const pose = { x: 1, y: 2, yaw: 0 };
+const empty = { command: [], localization: [], scans: [], costmap: null, streams: [], missing: [] };
+
 let requests = 0;
 for await (const line of createInterface({ input: process.stdin })) {
-    const { id, op, from, to, after, limit, topics } = JSON.parse(line);
+    const { id, op, from, to, after, limit, topics, ...rest } = JSON.parse(line);
     requests += 1;
     if (mode === "silent") continue;
     if (mode === "slow") await sleep(120);
@@ -58,6 +61,23 @@ for await (const line of createInterface({ input: process.stdin })) {
     }
     if (mode === "garbage") {
         console.log("Traceback");
+        continue;
+    }
+    if (op === "scans" || op === "window") {
+        // What was asked for is part of the answer, so that a test can see it.
+        const missing = [JSON.stringify({ op, from, to, ...rest })];
+        const scan = { recordedAtS: 0, sensor: pose, angleMinRad: 0, angleIncrementRad: 0.1 };
+        const odometry = [{ ...pose, offsetS: -1, linearMps: 0.5, angularRps: 0 }];
+        const answer =
+            op === "scans"
+                ? {
+                      scans: [{ ...scan, rangesM: [1, null] }],
+                      from: all[0].t,
+                      to: all.at(-1).t,
+                      missing,
+                  }
+                : { ...empty, odometry, missing };
+        console.log(JSON.stringify({ id, ...answer }));
         continue;
     }
     if (op === "tf") {
