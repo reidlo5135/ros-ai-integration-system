@@ -52,6 +52,28 @@ Track A와 파일 충돌 없이 병렬로 진행하며, A-3 완료 시점에 실
 
 ---
 
+## 2.5. v0.2 상세 작업 배치 — Platform Backend, Storage, Feature Registry & Nav2 Blackbox (다음 착수)
+
+v0.1(Track A·Track B)이 완료됨에 따라 **R07(NestJS·SQLite·MCAP·Feature 계약)**과 **R08(Nav2 Abort 전수 블랙박스 수집)**을 구축한다.
+
+### 실행 순서
+1. **1단계 (선행 · Sub Dev Codex)**: v0.1 Track B 변경분 커밋·`main` 반영(사용자 승인 후) → **`packages/contracts` (`@rais/contracts`)** v0.2 공유 타입·스키마 패키지 신설 및 `docs/specification/service-contracts.md` v0.2 확정.
+2. **2단계 (병렬 돌파 · Main Dev Claude Code & Sub Dev Codex 동시 진행)**:
+   - **Main Dev (Claude Code) — v0.2 Track A (`apps/server/**` 수직 관통)**:
+     - NestJS 서버(`apps/server`), 종료 훅 4단계(`onModuleDestroy` WS 1001 → `beforeApplicationShutdown` SDK `stop` → Recorder SIGINT → Writer flush → `onApplicationShutdown` DB close, `abortOnError: false`)
+     - `sdk` 모듈(`@rais/sdk` DI factory), `robot` / `session` / `telemetry` / `streaming`(REST `/api/v1`, WebSocket `/ws/v1/live`, `bufferedAmount` 배압 + `gap`, `bigint`→10진 문자열, `receivedMonoNs` 비노출)
+     - `storage` 모듈(SQLite WAL + 번호 있는 마이그레이션 + 단일 배치 Writer)
+     - `job` / `recording` 모듈(별도 `ros2 bag record -s mcap` 프로세스 관리, SIGINT 정상 종료, 서버 재시작 시 `RUNNING` 행 고아 정리)
+     - `blackbox` 모듈(**UC-2 Nav2 Abort 블랙박스 수집기**: 시간창 링버퍼 + Abort 트리거 시 전후 스냅숏·파라미터 스냅숏·MCAP 참조 번들 저장 및 조회 API)
+     - `feature-registry` 모듈(`@rais/contracts` Feature Manifest 로드·조회 API)
+     - Fake SDK 단위/API 테스트 + 실제 `@rais/sdk` 통합 테스트 분리 실행
+   - **Sub Dev (Codex) — v0.2 Track B (`packages/features/**`, `tests/integration/v0.2/**`, 검증·문서 마감)**:
+     - 기본 도메인 Feature Manifest 2종(`packages/features/amr`, `packages/features/vehicle-ackermann`: Kinematics 프로파일, 토픽·메트릭 매퍼, 알람/블랙박스 규칙, 계약 단위 테스트)
+     - v0.2 E2E·장애 복구 테스트 스위트(수집→SQLite→MCAP→WS 단일 세션 연결, Writer/Recorder 실패 및 서버 재시작 복구, 제어된 Nav2 Abort 트리거 → 블랙박스 번들 검증)
+     - OI-06, OI-11, OI-13 검증(SQLite 쓰기의 이벤트 루프 영향 측정 포함) 및 `docs/01-requirements.md`(R07~R08)·`docs/reviews/open-issues.md` 갱신
+
+---
+
 ## 3. 중장기 마일스톤별 작업 배치 (v0.2 ~ v1.0)
 
 | 버전 | 목표 (유스케이스) | Main Dev (Claude Code) | Sub Dev (Codex) |

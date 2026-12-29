@@ -4,15 +4,26 @@
 
 ## v0.1 · Native Core & SDK 검증 과제
 
-| ID | 상태 | 선택과 확인 기준 |
+| ID | 상태 | 검증 결과 및 후속 범위 |
 | --- | --- | --- |
-| OI-01 | `PROPOSED` | 첫 스코프를 로컬 isolated ROS Domain(`ROS_DOMAIN_ID=77`), 단일 핸들, 설정 가능한 typed `nav_msgs/msg/Odometry` 토픽(기본 fixture `/rais_test/odom`)으로 고정한다. 실제 대상 로봇·시뮬레이터의 토픽·QoS는 v0.2 진입 전 확인한다. |
-| OI-02 | `REQUIRES_VALIDATION` | `rois`→`rais` 리네이밍 후 colcon 설치(`install/rais`) → `cmake-js` 애드온(`rais.node`) 빌드와 OS loader 기준을 확인한다. npm script와 운영 배포에서 ROS 환경을 준비하는 방법을 정한다. |
-| OI-03 | `REQUIRES_VALIDATION` | `ThreadSafeFunction`과 `BoundedQueue`를 이용한 전달, 샘플의 `bigint` 시각, 오류 `code`(`RaisSdkError`)를 구현하고 [SDK API](../specification/native-api.md)를 고정한다. |
-| OI-04 | `REQUIRES_VALIDATION` | 큐 크기, 이벤트 루프 지연, 반복 수, 부하 수준의 선택에 실제 샘플과 기준선 측정이 필요하다. 단일 Executor와 drop-new로 출발하고 처리량이 부족하면 대안을 비교한다. |
-| OI-05 | `REQUIRES_VALIDATION` | `Context::shutdown()`과 join, `shutdown_on_signal=false`, ROS Context 격리, 정상 stop과 예기치 않은 spin 종료(`FAILED`) 분리를 T01·T06에서 확인한다. |
+| OI-01 | `VERIFIED` | 로컬 Domain에서 SDK 하나와 설정 가능한 `nav_msgs/msg/Odometry` 구독 하나를 양 RMW에서 확인했다. PoC는 `/rais_test/odom`을 수신했다. 실제 로봇·시뮬레이터의 토픽과 QoS 확인은 v0.2 진입 과제다. [Node PoC](../../examples/node-sdk-poc/README.md) |
+| OI-02 | `VERIFIED` | Linux/Jazzy에서 `npm run build`가 colcon 설치(`install/rais`)를 거쳐 `cmake-js`로 `rais.node`를 빌드했다. `tools/with-ros.sh`를 통한 실행, ROS 환경 미설정 및 잘못된 RMW의 `NATIVE_LOAD_FAILED` 처리가 양 RMW 시험에서 통과했다. 운영 배포 환경과 패키징은 후속 과제다. [빌드 환경](../development/build-environment.md) |
+| OI-03 | `VERIFIED` | T03~T05로 `ThreadSafeFunction`과 `BoundedQueue`의 전달·포화 손실, `bigint` 수신 시각, `RaisSdkError.code`를 양 RMW에서 검증했다. 승인된 동작을 v0.1 API와 샘플 계약에 반영했다. [SDK API](../specification/native-api.md) · [샘플 형식](../specification/telemetry-schema.md) |
+| OI-04 | `VERIFIED` | 단일 publisher의 50 Hz·200 Hz 기준선에서 SDK 큐 손실은 0건이었다. JS 스레드를 의도적으로 막는 통합 시험에서도 카운터 정합성을 확인했다. 지속 부하·다중 토픽의 배포 목표는 후속 측정으로 정한다. [기준선](#oi-04-수신-지연-기준선) |
+| OI-05 | `VERIFIED` | T01·T06에서 명시적 Domain 설정, `Context::shutdown()`과 join, 수신·콜백 중 stop, 반복 시작·종료, SIGINT/SIGTERM, 예기치 않은 `FAILED` 전환과 실패 알림을 양 RMW에서 확인했다. [요구사항과 시험](../01-requirements.md#v01-native-sdk-rais-전환-포함) |
 
-OI-02, OI-03, OI-05의 일부 가정은 [인터페이스·런타임 검토](runtime-interface-review.md)와 [ADR-013](../decisions/ADR-013-napi-nestjs.md#확인한-동작)의 임시 시험으로 확인했다. RAIS 구현으로 시험하기 전까지 세 항목을 `REQUIRES_VALIDATION`으로 둔다.
+### OI-04 수신 지연 기준선
+
+2026-12-29 Linux x86_64(AMD Ryzen 9 8940HX), ROS 2 Jazzy, Node.js 24.19.0에서 측정했다. `LOCALHOST` 검색 범위, Domain 109, `odometry_publisher` 하나(reliable), `@rais/sdk` 기본 QoS와 큐 용량 1024를 사용했다. 첫 수신과 publisher 매칭 뒤 1초를 기다리고 조건별로 10초씩 한 번 측정했다. 샘플별 콘솔 출력 없이 JS 콜백의 `process.hrtime.bigint() - sample.receivedMonoNs`를 모아 nearest-rank p50·p95를 계산했다.
+
+| RMW | 발행률 | 표본 수 | p50 (µs) | p95 (µs) | 큐 손실 `dropped` | 큐 최고 점유 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| CycloneDDS | 50 Hz | 500 | 53.630 | 122.299 | 0 | 1 |
+| CycloneDDS | 200 Hz | 2,000 | 32.351 | 70.963 | 0 | 1 |
+| Fast DDS | 50 Hz | 500 | 80.531 | 143.928 | 0 | 1 |
+| Fast DDS | 200 Hz | 2,000 | 48.560 | 94.807 | 0 | 1 |
+
+측정 구간마다 fixture의 발행 순번(`position.x`)에 빈 구간이 없었다. `stop()` 뒤 `rejected`와 `queueSize` 모두 0이고, 전체 전달 건수는 `received`와 일치했다. 지연은 ROS 수신 콜백에서 JS 콜백까지의 구간이며, 표의 수치는 해당 호스트와 워크로드의 실측치다.
 
 ## 후속 버전 (v0.2 ~ v0.7 · RAIS 실무 AI 유스케이스)
 

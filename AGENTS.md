@@ -283,3 +283,23 @@
   - 병합에서 `packages/`는 이 브랜치의 내용을 그대로 썼고 옛 `rois` 헤더 경로를 지웠다. `AGENTS.md`는 양쪽 기록을 모두 남겼다. 실습 가이드의 `diagnostics.hpp` 경로는 실제 위치에 맞췄다.
   - 병합한 트리에서 `npm run build`, `format:cpp:check`, 두 RMW의 `test:native`(40개)와 `test:sdk`(24개)가 통과했고 `nm -D` 심볼은 2개다.
   - 다음 작업은 Sub Dev의 Track B와 PL의 v0.2 Track A 브리프다.
+
+- [Codex] - `main`·`origin/main`과 동일한 `864a56c`에서 v0.1 Track B(B-1~B-3)를 마감했다. 변경은 PL 검토용 워킹 트리에 있으며 커밋·푸시는 하지 않았다.
+  - [Track A 보고서](docs/reviews/v0.1-track-a-report.md)와 [작업 배치표](docs/development/work-allocation.md), `packages/sdk/src/{sdk,types,errors}.ts`, `runtime`·binding·통합 시험을 확인했다. [SDK API](docs/specification/native-api.md), [샘플 형식](docs/specification/telemetry-schema.md), [Native SDK](docs/architecture/native-sdk.md), [모듈 설계](docs/architecture/module-design.md), [디렉터리 구조](docs/development/repository-structure.md)의 `rais` 표기와 승인된 10개 계약을 정렬했다. [요구사항](docs/01-requirements.md)에 R01~R06 시험 파일·케이스를 연결했고 [미결 항목](docs/reviews/open-issues.md)의 OI-01~OI-05를 로컬 v0.1 범위에서 `VERIFIED`로 갱신했다.
+  - [Node PoC](examples/node-sdk-poc/odometry.mjs)와 [README](examples/node-sdk-poc/README.md)를 추가했다. 기존 `odometry_publisher`를 50 Hz로 붙여 각 RMW에서 SIGINT와 SIGTERM으로 종료했다. 아래는 각 실행의 첫 샘플과 마지막 로그다. 네 실행에서 frame은 `odom`과 `base_link`였으며 PoC와 publisher가 모두 종료 코드 0을 반환했다.
+
+    | RMW / 신호 | 첫 샘플 `sequence`, `position`, `latencyNs` | 마지막 로그 |
+    | --- | --- | --- |
+    | CycloneDDS / SIGINT | `1`, `(1, NaN, Infinity)`, `259685` | `stopped reason=SIGINT state=STOPPED received=4 rejected=0 dropped=0` |
+    | CycloneDDS / SIGTERM | `1`, `(1, NaN, Infinity)`, `135463` | `stopped reason=SIGTERM state=STOPPED received=5 rejected=0 dropped=0` |
+    | Fast DDS / SIGINT | `1`, `(10, NaN, Infinity)`, `353500` | `stopped reason=SIGINT state=STOPPED received=4 rejected=0 dropped=0` |
+    | Fast DDS / SIGTERM | `1`, `(15, NaN, Infinity)`, `149660` | `stopped reason=SIGTERM state=STOPPED received=4 rejected=0 dropped=0` |
+
+  - `npm run build`, `npm run format:cpp:check`, `node --check`를 통과했다. `RAIS_TEST_DOMAIN_ID=77 RMW_IMPLEMENTATION=rmw_cyclonedds_cpp npm run test`와 `RAIS_TEST_DOMAIN_ID=87 RMW_IMPLEMENTATION=rmw_fastrtps_cpp npm run test`는 각각 C++ 40/40(core 7, runtime 33), Node 24/24 통과다. 추가 확인에서 양 RMW의 `queueCapacity` 기본값·경계값과 `SdkDiagnostics` 필드 11개를 확인했다. `nm -D`에 공개 진입점 두 개가 보였다. sanitizer 결과는 Track A 보고서를 인용했다.
+  - [OI-04 기준선](docs/reviews/open-issues.md#oi-04-수신-지연-기준선)은 매칭 뒤 1초 워밍업 후 조건별 10초 측정이다. 50/200 Hz에서 각각 500/2,000개를 수신했다. p50/p95(µs)는 CycloneDDS에서 50 Hz `53.630/122.299`, 200 Hz `32.351/70.963`, Fast DDS에서 50 Hz `80.531/143.928`, 200 Hz `48.560/94.807`이었다. 네 조건에서 큐 `dropped=0`, `rejected=0`, 최고 점유 1이었고 fixture 발행 순번도 연속이었다.
+  - `docs/`, `AGENTS.md`, PoC README의 상대 링크와 앵커를 검사했다. 작업 범위 안의 링크는 모두 통과했다. 범위 밖 [v0.1 실습 가이드](docs/development/v0.1-implementation-guide.md)의 기존 링크 한 건은 작업 배치표 2절 앵커에 하이픈 하나가 부족하다. 올바른 대상은 [작업 배치표 2절](docs/development/work-allocation.md#2-v01-연속-작업-배치-track-a--track-b)이다. 실제 로봇의 토픽·QoS, 운영 배포, 지속 부하·다중 토픽 성능은 후속 검증 과제다.
+
+- [Antigravity] - v0.1 Track B PL 리뷰를 통과 처리하고, 남아 있던 실습 가이드 앵커 1건을 수정하며 **v0.2(Platform Backend·SQLite/MCAP·Feature 계약·Nav2 Abort 블랙박스)** 작업 배치를 [PL 작업 배치표](docs/development/work-allocation.md#25-v02-상세-작업-배치--platform-backend-storage-feature-registry--nav2-blackbox-다음-착수)에 추가했다.
+  - 리뷰 확인: [Node PoC](examples/node-sdk-poc/odometry.mjs), [SDK API](docs/specification/native-api.md), [요구사항](docs/01-requirements.md), [미결 항목](docs/reviews/open-issues.md) OI-04 지연 기준선(양 RMW 50/200 Hz p95 < 144 µs, `dropped=0`).
+  - 수정한 파일: [v0.1 구현 가이드](docs/development/v0.1-implementation-guide.md) (앵커 수정 및 완료 표기), [PL 작업 배치표](docs/development/work-allocation.md) (v0.2 상세 배치 추가), `AGENTS.md`.
+  - 다음 작업: 사용자 승인 후 1단계로 Sub Dev(Codex)가 v0.1 Track B 커밋·`main` 반영 및 `@rais/contracts` v0.2 선행 패키지를 작성하고, 2단계로 Main Dev(Claude Code, `apps/server`)와 Sub Dev(Codex, `packages/features`·E2E/장애복구 검증)를 병렬 투입한다.

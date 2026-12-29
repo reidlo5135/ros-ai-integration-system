@@ -2,9 +2,9 @@
 
 [문서 홈](../README.md) · [빌드와 개발 환경](build-environment.md) · [로드맵](roadmap.md) · [ADR-014](../decisions/ADR-014-rais-rebrand-and-ai-architecture.md)
 
-## 현재 트리 (Sprint 0 전환 직전)
+## 현재 트리 (v0.1 Track A 병합 이후)
 
-> **주의**: 현재 소스 코드(`packages/native`, `packages/sdk`)에는 이전 이름 `rois`가 남아 있으며, **Track A-0**에서 아래의 `rais` 네이밍 규칙으로 일괄 전환한다([PL 작업 배치표](work-allocation.md#2-v01-연속-작업-배치-track-a-track-b)).
+Track A-0에서 코드·패키지·네임스페이스의 `rais` 전환을 마쳤다. 아래 트리에 Track B의 Node PoC를 함께 표시한다. [Track A 완료 보고서](../reviews/v0.1-track-a-report.md)
 
 ```text
 ros-ai-integration-system/ (Git 저장소 및 로컬 루트 디렉터리명)
@@ -17,8 +17,10 @@ ros-ai-integration-system/ (Git 저장소 및 로컬 루트 디렉터리명)
 │   ├── with-ros.sh             ROS 환경을 불러온 뒤 명령 실행
 │   └── cmake-with-ros.sh       VS Code가 쓰는 CMake
 ├── packages/
-│   ├── native/                 ament 패키지 rais (구 rois). core와 runtime
-│   └── sdk/                    @rais/sdk (구 @rois/sdk). N-API binding과 TypeScript client
+│   ├── native/                 ament 패키지 rais. core와 runtime
+│   └── sdk/                    @rais/sdk. N-API binding과 TypeScript client
+├── examples/
+│   └── node-sdk-poc/           Odometry 수신과 종료 예제
 └── docs/
     ├── README.md               문서 인덱스
     ├── 00-project-overview.md
@@ -49,7 +51,7 @@ packages/
 │       ├── CMakeLists.txt
 │       ├── include/rais/runtime/
 │       ├── src/
-│       └── test/               GoogleTest
+│       └── test/               GoogleTest 및 odometry_publisher fixture
 └── sdk/                        npm 패키지 @rais/sdk
     ├── CMakeLists.txt          cmake-js, rais.node
     ├── binding/                N-API binding, exports.map
@@ -57,8 +59,6 @@ packages/
     └── test/                   Node 단위·통합 시험
 examples/
 └── node-sdk-poc/               수신한 샘플을 출력하는 스크립트
-tests/
-└── integration/                ROS publisher → Node 통합 시험과 fixture
 ```
 
 이름은 다음과 같이 정한다([ADR-011](../decisions/ADR-011-monorepo.md), [ADR-014](../decisions/ADR-014-rais-rebrand-and-ai-architecture.md)).

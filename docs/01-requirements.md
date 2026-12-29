@@ -4,16 +4,18 @@
 
 ## v0.1 Native SDK (`rais` 전환 포함)
 
+`TESTED` · 2026-12-29 Track B에서 `npm run build` 후 `npm run test`를 CycloneDDS(Domain 77)와 Fast DDS(Domain 87)에서 순차 실행했다. 각 RMW에서 C++ 40/40(core 7, runtime 33), Node 24/24가 통과했다. 아래 T01~T06은 두 실행에서 통과한 대표 케이스에 연결된다. [실행 기록](../AGENTS.md#2026-12-29)
+
 | ID | 요구사항 | 완료 증거 |
 | --- | --- | --- |
-| R01 | Linux/Jazzy에서 Native SDK(`rais::runtime`)가 전용 ROS Context(`shutdown_on_signal=false`, 명시적 `domain_id`)와 Executor를 소유한다. | 시작·종료·재시작(`RuntimeState` 전이)과 실패 시 자원 회수 로그 (T01) |
-| R02 | ROS graph에서 토픽 이름과 타입 목록의 일관된 스냅숏을 조회하고, 설정된 typed 토픽을 구독·해제한다. | 테스트 publisher로 graph 조회·수신·해제 gate 확인 (T02) |
-| R03 | 토픽별 QoS와 크기가 제한된 수신 큐(`BoundedQueue`)를 두고 과부하·QoS 불일치·publisher 미기동을 분리 진단한다. | 호환·비호환 QoS, 큐 포화, 카운터 검증 (T03) |
-| R04 | N-API 경계(`rais.node`)가 인자 검사, C++ 예외→`code` 오류 변환, 스레드 간 전달, 종료 뒤 호출 차단을 제공한다. | 큐 단위 시험, 잘못된 입력과 종료 뒤 호출 시험 (T04) |
-| R05 | Node PoC가 `@rais/sdk` TypeScript client로 샘플의 값, `BigInt` 시각, 순번을 확인한다. | Jazzy publisher → Node 통합 시험 (T05) |
-| R06 | 정상·실패 종료 경로에서 콜백, 스레드, JS 전달 호출, 애드온 객체의 수명이 맞물린다. | 반복 재시작, 수신 중·콜백 내 종료, SIGTERM, 양 RMW·sanitizer 시험 (T06) |
+| R01 | Linux/Jazzy에서 Native SDK(`rais::runtime`)가 전용 ROS Context(`shutdown_on_signal=false`, 명시적 `domain_id`)와 Executor를 소유한다. | T01 · `RuntimeTest.ExecutorHandlesRequests`, `RuntimeTest.ThreadStartStopRepeat`로 Executor 동작과 반복 종료를 확인했다. `RuntimeState.FollowsStartAndStop`, `RuntimeState.UsesDomainFromOptions`, `RuntimeState.FailedStartAllowsNewRuntime`으로 상태 전이·Domain 설정·시작 실패 후 복구를 확인했다. [runtime_test.cpp](../packages/native/runtime/test/runtime_test.cpp) · [runtime_state_test.cpp](../packages/native/runtime/test/runtime_state_test.cpp) |
+| R02 | ROS graph에서 토픽 이름과 타입 목록의 스냅숏을 조회하고, 설정된 typed 토픽을 구독·해제한다. | T02 · `SubscriptionTest.ListsNameAndTypeOfDiscoveredTopic`, `SubscriptionTest.DeliversValuesInOrderFromSequenceOne`, `SubscriptionTest.NoSampleAfterUnsubscribeReturns`로 graph 조회와 수신·해제 경계를 확인했다. [subscription_test.cpp](../packages/native/runtime/test/subscription_test.cpp) |
+| R03 | 토픽별 QoS와 크기가 제한된 수신 큐(`BoundedQueue`)를 두고 과부하·QoS 불일치·publisher 미기동을 분리 진단한다. | T03 · `SubscriptionTest.BestEffortAcceptsReliablePublisher`, `SubscriptionTest.IncompatibleQosIsCounted`, `SubscriptionTest.MissingPublisherMatchesNothing`, `SubscriptionTest.FullQueueCountsDropsAndLeavesAGap`과 Node의 `a blocked JS thread loses samples only where the counters say so`로 매칭·포화·카운터를 확인했다. [subscription_test.cpp](../packages/native/runtime/test/subscription_test.cpp) · [runtime.test.mts](../packages/sdk/test/runtime.test.mts) |
+| R04 | N-API 경계(`rais.node`)가 인자 검사, C++ 예외→`code` 오류 변환, 스레드 간 전달, 종료 뒤 호출 차단을 제공한다. | T04 · `BoundedQueue.DrainsEverythingInOrder`, `BoundedQueue.FullQueueKeepsOldValuesAndCountsDrops`와 Node의 `rejects invalid options and still starts afterwards`, `rejects invalid subscriptions and still subscribes afterwards`, `rejects calls after stop but keeps the diagnostics`, `an exception in onSample reaches uncaughtException and delivery goes on`이 통과했다. [bounded_queue_test.cpp](../packages/native/core/test/bounded_queue_test.cpp) · [runtime.test.mts](../packages/sdk/test/runtime.test.mts) |
+| R05 | Node PoC가 `@rais/sdk` client로 샘플의 값·frame·순번·수신 지연을 확인한다. | T05 · Jazzy fixture를 붙인 `delivers the published values`와 `counts messages with a long frame name as rejected`로 `bigint` 시각, `NaN`·무한대, 긴 frame 거부를 확인했다. PoC는 각 RMW에서 수신 로그를 출력하고 `SIGINT`와 `SIGTERM`으로 각각 정상 종료했다. [runtime.test.mts](../packages/sdk/test/runtime.test.mts) · [Node PoC](../examples/node-sdk-poc/README.md) |
+| R06 | 정상·실패 종료 경로에서 콜백, 스레드, JS 전달 호출, 애드온 객체의 수명이 맞물린다. | T06 · `SubscriptionStop.NoSampleAfterStopReturnsWhileReceiving`와 Node의 `starts and stops 100 times without leaving threads`, `stop delivers what is queued and then stays silent`, `stop works inside onSample, repeatedly`, `stops on SIGINT`, `stops on SIGTERM`, `reports an unexpected end of the runtime once`가 통과했다. ASan/UBSan과 CPU 부하 시험 결과는 Track A 기록에 있다. [subscription_test.cpp](../packages/native/runtime/test/subscription_test.cpp) · [runtime.test.mts](../packages/sdk/test/runtime.test.mts) · [Track A 보고서](reviews/v0.1-track-a-report.md#체크포인트-실행-결과) |
 
-v0.1의 첫 수직 경로 범위는 로컬 isolated ROS Domain 하나(`ROS_DOMAIN_ID=77`), SDK 인스턴스 하나, 설정 가능한 `nav_msgs/msg/Odometry` 토픽이다. 단, 네이밍과 패키지는 Sprint 0에서 `rois`→`rais`로 일괄 전환한다.
+v0.1의 검증 범위는 호스트 내부 ROS Domain 하나, SDK 인스턴스 하나, 한 시점에 설정 가능한 `nav_msgs/msg/Odometry` 구독 하나다. fixture는 `/rais_test/odom`을 발행한다. publisher는 `ROS_DOMAIN_ID`를, SDK는 명시적인 `domainId`를 사용한다. [SDK API](specification/native-api.md)
 
 ## v0.2 ~ v0.7 플랫폼·실무 AI 요구사항 (UC-1 ~ UC-7)
 

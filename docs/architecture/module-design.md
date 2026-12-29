@@ -2,7 +2,7 @@
 
 [문서 홈](../README.md) · [Native SDK·N-API](native-sdk.md) · [백엔드·Studio](backend-studio.md) · [ADR-013](../decisions/ADR-013-napi-nestjs.md)
 
-스택, 계층, 프로세스 경계는 `USER_CONFIRMED`(2026-12-28)다. 클래스와 모듈 이름은 `PROPOSED`다.
+스택, 계층, 프로세스 경계는 `USER_CONFIRMED`(2026-12-28)다. v0.1의 C++·N-API·TypeScript 구성은 `IMPLEMENTED`이며 v0.2 NestJS 모듈은 `PROPOSED`다.
 
 ## 전체 구조와 의존 방향
 
@@ -12,10 +12,10 @@ flowchart TB
     subgraph Server["Node 프로세스"]
         Nest["apps/server: NestJS"]
         Client["packages/sdk: TypeScript client"]
-        Binding["rois.node: N-API binding"]
-        Runtime["rois::runtime: rclcpp"]
+        Binding["rais.node: N-API binding"]
+        Runtime["rais::runtime: rclcpp"]
     end
-    Core["rois::core: 값 타입, 큐"]
+    Core["rais::core: 값 타입, 큐"]
     Jobs["별도 프로세스: 기록, 리플레이, 학습"]
     Web -->|REST, WebSocket| Nest
     Nest --> Client --> Binding --> Runtime --> Core
@@ -27,7 +27,7 @@ flowchart TB
 
 ## C++: `packages/native`
 
-ament 패키지 `rois` 하나에 `core`와 `runtime` target을 둔다. 밖에서는 `rois::core`, `rois::runtime`으로 링크한다.
+ament 패키지 `rais` 하나에 `core`와 `runtime` target을 둔다. 밖에서는 `rais::core`, `rais::runtime`으로 링크한다.
 
 | 구성 요소 | target | 책임 |
 | --- | --- | --- |
@@ -38,7 +38,7 @@ ament 패키지 `rois` 하나에 `core`와 `runtime` target을 둔다. 밖에서
 | `RosMapper` | `runtime` | ROS 메시지에서 필요한 값만 복사하고 문자열 길이를 검사 |
 
 - `core`는 CMake `INTERFACE` target이다. 여기에 rclcpp 헤더를 넣지 않는다. rclcpp와 메시지 패키지의 `find_package`는 `runtime/CMakeLists.txt`에만 둔다.
-- `runtime`은 `STATIC`이고 `POSITION_INDEPENDENT_CODE`를 켠다. 애드온 파일 하나에 포함되므로 ROIS 라이브러리 경로를 따로 찾을 필요가 없다. rclcpp는 `PRIVATE`으로 링크하고 공개 헤더에 드러내지 않는다.
+- `runtime`은 `STATIC`과 `POSITION_INDEPENDENT_CODE`로 빌드해 `rais.node`에 포함한다. rclcpp는 `PRIVATE`으로 링크하고 공개 헤더는 자체 값 타입을 사용한다.
 - 첫 큐는 mutex로 구현한다. lock-free 큐는 측정에서 경합이 확인되면 검토한다.
 
 ## N-API와 TypeScript: `packages/sdk`
@@ -46,10 +46,10 @@ ament 패키지 `rois` 하나에 `core`와 `runtime` target을 둔다. 밖에서
 binding은 변환, 스레드 전달, 오류 변환만 맡는다. 재시도, 채널 합치기, 저장은 넣지 않는다.
 
 - `Runtime`마다 `Napi::ObjectWrap` 객체 하나를 둔다. JS 객체가 C++ 객체를 소유하므로 정수 핸들 표가 필요 없다.
-- 콜백은 `BoundedQueue`에 넣고, 대기 중인 호출이 없을 때만 `NonBlockingCall`한다. JS 스레드에서는 lock을 잡고 큐를 통째로 꺼낸 뒤 lock을 놓고 콜백을 부른다. JS 콜백 안에서 `stop`이 호출될 수 있으므로 값마다 종료 여부를 확인한다.
+- 샘플은 `BoundedQueue`에 넣고, 대기 중인 호출이 없을 때만 `NonBlockingCall`한다. JS 스레드에서는 lock을 잡고 큐를 통째로 꺼낸 뒤 lock을 놓고 콜백을 부른다. JS 콜백 안에서 구독이 해제되거나 교체될 수 있으므로 샘플마다 현재 구독 ID를 확인한다.
 - `NODE_ADDON_API_CPP_EXCEPTIONS_ALL`로 C++ 예외를 JS `Error`로 바꾼다. rclcpp는 `std::runtime_error` 계열을 던진다.
 - version script(`exports.map`)로 Node-API 진입점 두 개만 내보낸다. `-fvisibility=hidden`만으로는 rclcpp 헤더가 공개로 지정한 심볼을 숨기지 못한다.
-- 빌드는 `cmake-js`가 맡고 `find_package(rois)`로 colcon 설치 결과를 찾는다.
+- 빌드는 `cmake-js`가 맡고 `find_package(rais)`로 colcon 설치 결과를 찾는다.
 - TypeScript client가 애드온 경로와 타입을 감춘다. 서버는 `.node` 파일을 직접 `require`하지 않는다.
 
 ## NestJS: `apps/server` (v0.2)
@@ -58,7 +58,7 @@ binding은 변환, 스레드 전달, 오류 변환만 맡는다. 재시도, 채�
 
 | 모듈 | 책임 | 사용하는 것 |
 | --- | --- | --- |
-| `sdk` | `createSdk`를 감싼 주입 가능한 factory. 시험에서는 가짜로 교체 | `@rois/sdk` |
+| `sdk` | `createSdk`를 감싼 주입 가능한 factory. 시험에서는 가짜로 교체 | `@rais/sdk` |
 | `session` | 세션 상태, 세션마다 SDK 하나, 시작·종료 순서 | `sdk`, `storage` |
 | `telemetry` | 지표 저장과 기간 조회 | `storage` |
 | `streaming` | WebSocket gateway, 클라이언트별 속도 제한과 gap 알림 | `session` 이벤트 |
@@ -68,7 +68,7 @@ binding은 변환, 스레드 전달, 오류 변환만 맡는다. 재시도, 채�
 | `dataset`, `model` (v0.5) | 데이터셋·학습·모델 버전 | `job`, `storage` |
 | `storage` | SQLite 연결, 마이그레이션, 단일 Writer | SQLite |
 
-`@rois/sdk`를 import하는 모듈은 `sdk`뿐이다. 가짜 SDK를 쓴 시험과 실제 애드온을 쓴 시험은 따로 실행하고 결과 수를 합치지 않는다.
+`@rais/sdk`를 import하는 모듈은 `sdk`다. 가짜 SDK를 쓴 시험과 실제 애드온을 쓴 시험은 각각의 결과를 기록한다.
 
 ### 이벤트 루프와 배압
 
