@@ -32,8 +32,7 @@ if(BUILD_TESTING)
   set(TEST_SOURCES
     test/runtime_test.cpp
     test/environment_test.cpp
-    # Enable after RuntimeOptions, diagnostics() and src/runtime_impl.hpp exist.
-    # test/runtime_state_test.cpp
+    test/runtime_state_test.cpp
   )
   ament_add_gtest(${MODULE_NAME}_test ${TEST_SOURCES})
   target_include_directories(${MODULE_NAME}_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)

@@ -223,3 +223,16 @@ ROIS(Robot Observability & Intelligence System)는 기존 ROS 2 로봇 시스템
 - [Claude Code] - 사용자 요청으로 `Runtime::Impl` 분리와 `Diagnostics` 추가를 커밋했다. 푸시는 하지 않았다.
   - 사용자가 `diagnostics()` 정의를 추가했다. 상태를 바꾸는 코드가 아직 없어 항상 `STOPPED`를 돌려준다. `npm run format:cpp`로 형식을 맞춘 뒤 빌드와 시험 7개가 통과했다.
   - 다음 작업은 3단계의 나머지다. `start`·`stop`·스레드 끝의 상태 전이와 `closing`, `RuntimeOptions`를 구현한 뒤 `runtime_state_test.cpp`를 켠다.
+
+### [2026-12-29]
+
+- [Claude Code] - 사용자의 상태 전이와 `RuntimeOptions` 구현을 검토하고 `runtime_state_test.cpp`를 켰다. `runtime.hpp`와 `runtime.cpp`는 바꾸지 않았다.
+  - 현재 구현은 runtime 시험 11개 중 7개가 통과한다. `FAILED`로 바꾸는 코드가 없고, `closing` 값이 반대이며, 상태를 쓸 때 mutex를 잡지 않는다. 생성자가 `options`를 저장하지 않아 Domain ID와 Node 이름이 적용되지 않는다.
+  - `RuntimeOptions`는 [SDK API](docs/specification/native-api.md)처럼 공개 멤버를 가진 `struct`로 두도록 추천했다. 지금의 `class`는 멤버가 `private`이고 읽는 함수가 없다. 시험은 두 형태에서 모두 컴파일된다.
+  - `stop()` 뒤에도 `last_error`가 남는지 확인하는 시험을 더했다. 임시 복사본에서 위 항목을 고치자 11개가 CycloneDDS와 Fast DDS에서 5회 반복 모두 통과했다.
+  - 앞으로 시험 코드는 Claude Code가, 구현은 사용자가 맡는다. 다음 작업은 사용자의 위 항목 수정이다.
+
+- [Claude Code] - 사용자 요청으로 3단계의 남은 `Runtime` 구현을 마쳤다. 3단계(T01)가 끝났다.
+  - 사용자가 `closing` 방향, `RuntimeOptions`의 `struct` 전환, `FAILED` 분기를 먼저 고쳤다. 그 위에 상태를 바꾸는 유일한 함수 `Impl::set_state()`(mutex 보호), 예외 원인 저장, 시작 실패 시 `STOPPED`, 옵션 저장과 Domain ID·Node 이름 적용, `shutdown_on_signal = false`를 넣었다.
+  - 저장소에서 빌드한 뒤 `test:native`가 통과했다. runtime 시험 11개는 CycloneDDS와 Fast DDS에서 5회 반복 모두 통과했다.
+  - [실습 가이드](docs/development/v0.1-implementation-guide.md) 3단계를 완료로 표시했다. 다음 작업은 4단계의 `BoundedQueue`이며 구현은 사용자, 시험은 Claude Code가 맡는다. 변경은 아직 커밋하지 않았다.

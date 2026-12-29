@@ -10,20 +10,20 @@
 
 using namespace std::chrono_literals;
 using rois::runtime::Runtime;
+using rois::runtime::RuntimeOptions;
 using test_support::Watchdog;
 
 namespace
 {
-// The only place to change when the constructor takes RuntimeOptions.
 Runtime make_runtime()
 {
-  return Runtime();
+  return Runtime(RuntimeOptions(test_support::DOMAIN_ID, "rois_sdk"));
 }
 
 class RuntimeTest : public testing::Test
 {
 protected:
-  // Runtime reads this variable until it takes the domain ID as an option.
+  // Protects the domain of a real robot if Runtime ignores its domain option.
   static void SetUpTestSuite()
   {
     setenv("ROS_DOMAIN_ID", std::to_string(test_support::DOMAIN_ID).c_str(), 1);

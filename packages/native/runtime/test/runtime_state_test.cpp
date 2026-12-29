@@ -1,5 +1,3 @@
-// Needs RuntimeOptions, Runtime::diagnostics() and src/runtime_impl.hpp.
-// Enable it in runtime/CMakeLists.txt when they exist.
 #include <gtest/gtest.h>
 
 #include <chrono>
@@ -20,9 +18,9 @@ using test_support::Watchdog;
 
 namespace
 {
-RuntimeOptions options()
+RuntimeOptions options(const std::string & node_name = "rois_state_test")
 {
-  return {.domain_id = test_support::DOMAIN_ID, .node_name = "rois_state_test"};
+  return RuntimeOptions(test_support::DOMAIN_ID, node_name);
 }
 
 bool becomes_failed(const Runtime & runtime)
@@ -58,9 +56,7 @@ TEST(RuntimeState, FailedStartAllowsNewRuntime)
 {
   Watchdog watchdog(20s);
   {
-    RuntimeOptions invalid = options();
-    invalid.node_name = "not a valid name";
-    Runtime runtime(invalid);
+    Runtime runtime(options("not a valid name"));
     EXPECT_ANY_THROW(runtime.start());
     EXPECT_NE(runtime.diagnostics().state, RuntimeState::RUNNING);
     EXPECT_NO_THROW(runtime.stop());
@@ -82,6 +78,8 @@ TEST(RuntimeState, CallbackExceptionMovesToFailed)
   EXPECT_TRUE(becomes_failed(runtime));
   EXPECT_NE(runtime.diagnostics().last_error.find("thrown by the test timer"), std::string::npos);
   EXPECT_NO_THROW(runtime.stop());
+  EXPECT_EQ(runtime.diagnostics().state, RuntimeState::STOPPED);
+  EXPECT_NE(runtime.diagnostics().last_error, "") << "stop() must keep the cause";
 }
 
 TEST(RuntimeState, SpinEndWithoutStopMovesToFailed)

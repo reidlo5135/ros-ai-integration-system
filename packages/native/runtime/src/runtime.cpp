@@ -2,14 +2,14 @@
 
 #include <rclcpp/rclcpp.hpp>
 #include <stdexcept>
+#include <string>
 #include <thread>
 
 #include "runtime_impl.hpp"
 
 namespace rois::runtime
 {
-
-Runtime::Runtime() : impl_(std::make_unique<Impl>()) {}
+Runtime::Runtime(const RuntimeOptions & options) : impl_(std::make_unique<Impl>(options)) {}
 Runtime::~Runtime()
 {
   this->stop();
@@ -26,18 +26,26 @@ void Runtime::start()
 
   try {
     i.context = std::make_shared<rclcpp::Context>();
-    i.context->init(0, nullptr);
+    rclcpp::InitOptions init_options;
+    init_options.shutdown_on_signal = false;  // The host process decides when to stop.
+    init_options.set_domain_id(i.options.domain_id);
+    i.context->init(0, nullptr, init_options);
 
-    i.node = std::make_shared<rclcpp::Node>("rois_sdk", rclcpp::NodeOptions().context(i.context));
+    i.node =
+      std::make_shared<rclcpp::Node>(i.options.node_name, rclcpp::NodeOptions().context(i.context));
 
     rclcpp::ExecutorOptions options;
     options.context = i.context;
     i.executor = std::make_unique<rclcpp::executors::SingleThreadedExecutor>(options);
     i.executor->add_node(i.node);
 
+    // Before spin(): the thread may fail at once, and RUNNING must not overwrite its FAILED.
+    i.closing = false;
+    i.set_state(core::RuntimeState::RUNNING);
     this->spin();
   } catch (...) {
     this->teardown();
+    i.set_state(core::RuntimeState::STOPPED);
     throw;
   }
 }
@@ -49,12 +57,19 @@ void Runtime::spin()
 
   // An exception that escapes a std::thread ends the process, so the thread catches it here.
   i.spin_thread = std::thread([this, logger] {
+    std::string error = "spin ended unexpectedly";
     try {
       this->impl_->executor->spin();
     } catch (const std::exception & e) {
       RCLCPP_ERROR(logger, "executor stopped by an exception: %s", e.what());
+      error = e.what();
     } catch (...) {
       RCLCPP_ERROR(logger, "executor stopped by an unknown exception");
+      error = "unknown exception";
+    }
+
+    if (!this->impl_->closing) {
+      this->impl_->set_state(core::RuntimeState::FAILED, error);
     }
   });
 }
@@ -62,6 +77,7 @@ void Runtime::spin()
 void Runtime::stop()
 {
   auto & i = *this->impl_;
+  i.closing = true;
   if (i.context) {
     i.context->shutdown("Runtime stop");
   }
@@ -70,6 +86,7 @@ void Runtime::stop()
     i.spin_thread.join();
   }
   this->teardown();
+  i.set_state(core::RuntimeState::STOPPED);
 }
 
 void Runtime::teardown()
