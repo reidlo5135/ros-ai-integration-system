@@ -1,0 +1,31 @@
+{
+    "host": "127.0.0.1",
+    "port": 3000,
+    "dataDir": "data",
+    "features": [],
+    "robots": [
+        {
+            "id": "robot-1",
+            "displayName": "Robot 1",
+            "featureId": null,
+            "connection": {
+                "id": "robot-1-ros",
+                "domainId": 42,
+                "odometry": {
+                    "topic": "/odom",
+                    "qos": { "reliability": "reliable", "durability": "volatile", "depth": 10 },
+                    "sourceClock": "ros"
+                },
+                "nav2": {
+                    "actionStatusTopics": ["/navigate_to_pose/_action/status"],
+                    "scanTopic": "/scan",
+                    "tfTopic": "/tf",
+                    "costmapTopic": "/local_costmap/costmap",
+                    "parameterNodes": ["/controller_server", "/planner_server", "/bt_navigator"]
+                },
+                "recordTopics": [{ "name": "/cmd_vel", "messageType": "geometry_msgs/msg/Twist" }]
+            }
+        }
+    ],
+    "blackbox": { "preWindowMs": 20000, "postWindowMs": 5000, "controlTrigger": false }
+}

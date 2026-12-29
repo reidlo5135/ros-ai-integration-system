@@ -309,3 +309,20 @@
   - `REST_ROUTES`는 `/api/v1` 19개 라우트의 DTO와 검증기를 정의한다. 페이지 기본값은 100, 상한은 500이다. `/ws/v1/live`는 연결당 활성 구독 하나와 네 종류 서버 메시지를 정의한다. Unix ns는 signed int64 10진 문자열로 다루며 WS에서 `receivedMonoNs`를 거부한다. SQLite 도메인 모델 8종과 Nav2 Abort 번들·Feature 매니페스트에는 누락 상태, MCAP 참조, 어댑터 ID 연결의 검증 기준을 담았다. [서비스 계약](docs/specification/service-contracts.md)
   - 실제 `main` worktree에서 병합 직후 `RAIS_TEST_DOMAIN_ID=77 RMW_IMPLEMENTATION=rmw_cyclonedds_cpp npm run test`를 실행해 C++ 40/40과 Node 24/24를 확인한 후 푸시했다. 계약 브랜치와 깨끗한 임시 체크아웃에서 `npm run build -w @rais/contracts`와 `npm test -w @rais/contracts`를 실행해 각각 29/29가 통과했다. 임시 체크아웃에서 `npm ci`, Node 24의 ESM/CommonJS 로딩, 두 모듈 방식의 TypeScript 선언 소비를 확인했다. 전체 문서의 상대 링크·앵커 검사도 통과했다.
   - `main`과 `origin/main`은 v0.1 완료 커밋 `cd3202b`를 가리킨다. v0.2 계약은 `reidlo5135/v0.2-contracts`에 로컬로 커밋하고 PL 리뷰 전 원격 반영을 보류했다. 두 2단계 트랙은 이 계약 브랜치를 공통 출발점으로 사용할 수 있다. NestJS API·SQLite FK와 마이그레이션·MCAP 실행·실제 Nav2 트리거는 2단계 구현과 통합 시험에서 확인한다.
+
+- [Claude Code] - v0.2 Track A(`apps/server`, `@rais/server`)를 끝까지 구현했다. 변경은 `reidlo5135/v0.2-contracts`의 워킹 트리에 있으며 커밋·푸시는 하지 않았다.
+  - 생성·수정한 파일: `apps/server/**`([README](apps/server/README.md)), [보고서](docs/reviews/v0.2-track-a-report.md), 루트 `package.json`의 `build:server`·`test:server`·`test:server:ros`, 의존성 추가에 따른 `package-lock.json`, 이 기록이다. `packages/**`와 `tests/**`는 바꾸지 않았다.
+  - 계약의 19개 경로와 `/ws/v1/live`, 종료 훅 4단계, SQLite 마이그레이션·batch Writer, MCAP recorder와 고아 정리, Abort 블랙박스, Feature 등록을 구현했다. SQLite는 추가 의존성이 없는 Node 내장 `node:sqlite`를 쓴다.
+  - **가짜 SDK 시험**: 58/58 통과(`npm run test:server`).
+  - **실제 SDK 통합 시험**(`npm run test:server:ros`): CycloneDDS 5/5, Fast DDS 5/5 통과. 가짜 SDK 결과와 합치지 않는다.
+  - **MCAP**: 두 RMW에서 `ros2 bag record -s mcap`으로 만든 bag을 `rosbag2_py`로 다시 읽어 메시지 수와 내용을 확인했다. 서버를 SIGKILL한 뒤 남은 recorder도 재시작 때 정리되고 bag이 보존됐다.
+  - **종료**: 세션 실행 중 SIGTERM·SIGINT에서 WebSocket 1001, 종료 코드 0, 크래시 없음을 확인했다. RMW마다 9회 더 반복해도 실패가 없었다.
+  - 이벤트 루프 영향: 200 Hz Odometry에서 SQLite batch 최대 11.8 ms, 루프 점유 1.9%였다. 1000 Hz에서는 각각 14.7 ms, 7.4%였다. DB가 커진 상태와 장시간 실행은 측정하지 않았다(OI-11).
+  - 결정과 발견: 블랙박스 경로는 지시문의 `/blackboxes`가 아니라 계약의 `/blackbox`를 따랐다. `@rais/sdk`가 Odometry만 구독하므로 Nav2 상태와 파라미터는 읽기 전용 보조 프로세스 `apps/server/ros/nav2_monitor.py`가 읽는다. Fast DDS에서 recorder가 SDK보다 늦게 구독하는 경우가 있어 그 시간을 `loss.evidence`에 남긴다.
+  - Track B 안내: 제어된 abort 트리거는 `blackbox.controlTrigger: true`에서 `POST /internal/v1/sessions/{sessionId}/nav2-abort`, 지표는 `GET /internal/v1/diagnostics`다. Feature 매니페스트는 설정의 `features`에 JSON 파일이나 `manifest`를 export하는 모듈로 등록한다.
+  - 미결 사항: 인증이 없어 기본으로 `127.0.0.1`만 연다. 실제 Nav2와 로봇, 데이터 보존 기간·디스크 한도(OI-06, OI-13)는 확인하지 않았다. 다음 작업은 [PL 확인 항목 7개](docs/reviews/v0.2-track-a-report.md#pl-확인이-필요한-항목)의 검토와 사용자의 커밋 승인, Track B의 E2E 검증이다.
+
+- [Claude Code] - PL 리뷰 통과와 승인에 따라 v0.2 Track A를 `reidlo5135/v0.2-contracts`에 로컬로 커밋했다.
+  - 승인(`USER_CONFIRMED`): [보고서](docs/reviews/v0.2-track-a-report.md#pl-확인이-필요한-항목)의 확인 항목 7개 전부.
+  - 커밋 직전에 가짜 SDK 시험 58/58을 다시 확인했다. 실제 SDK 시험 뒤로 코드는 바뀌지 않았다.
+  - 푸시와 `main` 병합은 Track B 마감과 PL 리뷰 뒤에 v0.2 전체를 한 번에 한다. 다음 작업은 v0.3 배치 대기다.
