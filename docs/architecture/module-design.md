@@ -2,7 +2,7 @@
 
 [문서 홈](../README.md) · [Native SDK·N-API](native-sdk.md) · [백엔드·Studio](backend-studio.md) · [ADR-013](../decisions/ADR-013-napi-nestjs.md)
 
-스택, 계층, 프로세스 경계는 `USER_CONFIRMED`(2026-12-28)다. v0.1의 C++·N-API·TypeScript 구성은 `IMPLEMENTED`이며 v0.2 NestJS 모듈은 `PROPOSED`다.
+스택, 계층, 프로세스 경계는 `USER_CONFIRMED`(2026-12-28)다. v0.1의 C++·N-API·TypeScript와 v0.2의 NestJS·SQLite·MCAP·블랙박스 구성은 `IMPLEMENTED`다. [v0.2 검증 결과](../01-requirements.md#v02-구현-검증)
 
 ## 전체 구조와 의존 방향
 
@@ -59,14 +59,17 @@ binding은 변환, 스레드 전달, 오류 변환만 맡는다. 재시도, 채�
 | 모듈 | 책임 | 사용하는 것 |
 | --- | --- | --- |
 | `sdk` | `createSdk`를 감싼 주입 가능한 factory. 시험에서는 가짜로 교체 | `@rais/sdk` |
-| `session` | 세션 상태, 세션마다 SDK 하나, 시작·종료 순서 | `sdk`, `storage` |
+| `robot`, `session` | 연결 프로파일, 프로세스당 활성 세션 하나, SDK 시작·종료 순서 | `sdk`, `storage`, `feature-registry` |
 | `telemetry` | 지표 저장과 기간 조회 | `storage` |
 | `streaming` | WebSocket gateway, 클라이언트별 속도 제한과 gap 알림 | `session` 이벤트 |
 | `recording` | recorder 프로세스, bag 목록과 상태 | `job`, `storage` |
+| `blackbox` | Nav2 Abort 시간창 링버퍼, 파라미터 읽기, 스냅숏과 MCAP 참조 | `storage`, `recording`, `nav2_monitor.py` |
+| `feature-registry` | 매니페스트 검증과 조회, 세션의 Odometry 지표 매핑에 Feature 제공 | `@rais/contracts` |
+| `ops` | Writer batch·이벤트 루프 계측과 제어된 Abort 트리거 | `storage`, `session`, `streaming`, `blackbox` |
 | `replay` (v0.3) | replay 프로세스, seek와 재생 속도 | `job`, `recording` |
 | `job` | 자식 프로세스 시작·취소, 종료 코드와 진행률 | `storage` |
 | `dataset`, `model` (v0.5) | 데이터셋·학습·모델 버전 | `job`, `storage` |
-| `storage` | SQLite 연결, 마이그레이션, 단일 Writer | SQLite |
+| `storage` | Node 내장 `node:sqlite`의 `DatabaseSync`, WAL, 번호 있는 마이그레이션, 세션·토픽 복합 FK, 단일 Writer | `node:sqlite` |
 
 `@rais/sdk`를 import하는 모듈은 `sdk`다. 가짜 SDK를 쓴 시험과 실제 애드온을 쓴 시험은 각각의 결과를 기록한다.
 
@@ -82,9 +85,20 @@ flowchart LR
 
 - JS 스레드는 HTTP, WebSocket, 샘플 변환을 함께 처리한다. 한 번에 오래 걸리는 계산을 넣지 않는다.
 - 느린 클라이언트는 `bufferedAmount`로 확인해 최신값만 남기고 `gap`을 알린다.
-- 손실은 DDS, Native 큐, 저장 큐, 클라이언트 전송 네 곳에서 따로 센다. 합치면 원인을 찾을 수 없다.
+- `nativeDropped`와 `nativeRejected`는 ROS 메시지 단위, `writerDropped`는 지표 행 단위, live `gap`은 클라이언트별 표본 단위다. DDS에서 SDK 콜백까지 도달하지 못한 메시지는 이 카운터의 집계 대상 밖이다.
 - map과 point cloud는 채널마다 큐 정책을 정한다. 기본은 최신값 하나만 유지하는 방식이다.
-- SQLite 쓰기가 이벤트 루프를 막는지 측정하고, 막으면 worker thread로 옮긴다(`REQUIRES_VALIDATION`).
+- v0.2의 Writer는 같은 서버 이벤트 루프에서 동기 SQLite 트랜잭션을 실행한다. 기본 batch 크기는 지표 1,000행이고 flush 주기는 100 ms다. `GET /internal/v1/diagnostics`로 batch 시간, 큐, 이벤트 루프 지연을 관측한다.
+
+Track B는 ROS 2 Jazzy와 Node.js 24.19.0의 로컬 호스트에서 RMW와 발행률을 바꿔 조건별로 약 10초를 측정했다. 매칭 뒤 1초 워밍업했고, 새 DB와 실제 MCAP recorder 하나 및 live 클라이언트 3개를 사용했다. AMR 기본 지표 13행과 Feature 지표 4행을 메시지마다 생성했다. batch 최댓값은 서버 프로세스 시작 후 누적이며, 평균과 루프 점유율은 측정 구간의 Writer 카운터 차이로 계산했다. 이벤트 루프 지연은 측정 직전 초기화한 히스토그램 값이다. [진단 통합 시험](../../tests/integration/v0.2/platform.test.mjs)
+
+| RMW | 발행률 | SQLite batch 평균 / 누적 최대 (ms) | Writer 루프 점유 | 루프 지연 p99 / 최대 (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| CycloneDDS | 200 Hz | 2.410 / 8.591 | 2.289% | 3.599 / 8.792 |
+| CycloneDDS | 1,000 Hz | 4.687 / 18.190 | 9.456% | 15.100 / 19.622 |
+| Fast DDS | 200 Hz | 2.546 / 10.663 | 2.419% | 4.156 / 10.414 |
+| Fast DDS | 1,000 Hz | 4.705 / 17.370 | 9.408% | 13.118 / 25.291 |
+
+네 조건 모두 측정 구간의 Writer batch 실패, Native 유실·거부, Writer 유실과 WS 유실이 0이었다. DB가 커진 상태와 장시간 운영 부하는 후속 측정 범위다. [OI-11](../reviews/open-issues.md#후속-버전-v02--v07--rais-실무-ai-유스케이스)
 
 ### 별도 프로세스
 
@@ -94,7 +108,7 @@ flowchart LR
 | 리플레이 | MCAP을 읽어 샘플을 서버로 전달. ROS Domain에 publish하지 않음 | 취소 가능, 결과를 남기지 않음 |
 | 학습 | Python 또는 C++ 작업. 입력은 버전이 정해진 데이터셋 | 실패해도 서버와 기록에 영향을 주지 않음 |
 
-작업마다 상태(`QUEUED`, `RUNNING`, `SUCCEEDED`, `FAILED`, `CANCELLED`), PID, 시작·종료 시각, 종료 코드를 저장한다. 서버가 다시 시작하면 `RUNNING`인 행을 실제 프로세스와 비교해 정리한다. 서버가 죽어도 기록이 계속되는지는 구현 뒤 시험한다.
+작업마다 상태(`QUEUED`, `RUNNING`, `SUCCEEDED`, `FAILED`, `CANCELLED`), PID, 시작·종료 시각, 종료 코드를 저장한다. 서버 재시작 시 레코더 PID와 명령행의 기록 ID를 대조해 고아 프로세스를 종료한다. 닫힌 MCAP을 검증해 `READY` 기록으로 보존하며 강제 종료로 인한 불완전성은 `PARTIAL`로 기록한다. 중단된 세션과 Job은 `FAILED`로 전이한다. [복구 통합 시험](../../tests/integration/v0.2/platform.test.mjs)
 
 ### 시작과 종료
 

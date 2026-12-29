@@ -326,3 +326,22 @@
   - 승인(`USER_CONFIRMED`): [보고서](docs/reviews/v0.2-track-a-report.md#pl-확인이-필요한-항목)의 확인 항목 7개 전부.
   - 커밋 직전에 가짜 SDK 시험 58/58을 다시 확인했다. 실제 SDK 시험 뒤로 코드는 바뀌지 않았다.
   - 푸시와 `main` 병합은 Track B 마감과 PL 리뷰 뒤에 v0.2 전체를 한 번에 한다. 다음 작업은 v0.3 배치 대기다.
+
+- [Codex] - `reidlo5135/v0.2-contracts`의 `e99e5af` 위에서 v0.2 Track B를 마감했다. 변경은 PL 검토용 워킹 트리에 있으며 커밋·푸시는 하지 않았다.
+  - [Track A 보고서](docs/reviews/v0.2-track-a-report.md), [서버 README](apps/server/README.md), [Feature 계약](packages/contracts/src/features.ts), 서버의 Odometry 지표 변환·블랙박스·Writer·recorder 종료 경계를 확인했다. [AMR](packages/features/amr/manifest.json), [Ackermann](packages/features/vehicle-ackermann/manifest.json), [통합 시험](tests/integration/v0.2/platform.test.mjs)을 추가했다. 루트 `package.json`과 `package-lock.json`에는 두 Feature workspace와 시험 진입점을 등록했다. [서비스 계약](docs/specification/service-contracts.md), [R07·R08](docs/01-requirements.md#v02-구현-검증), [미결 항목](docs/reviews/open-issues.md), [모듈 설계](docs/architecture/module-design.md)를 실제 구현과 결과에 맞췄다.
+  - 깨끗한 체크아웃에서 `npm ci` 및 `npm run test:features`를 실행했다. AMR 3/3, Ackermann 3/3이 통과했다. Module `manifest`와 JSON은 동일 스키마를 사용한다. 예제 Localization 임계치는 Odometry 위치 경계이며 Nav2 Abort는 별도 블랙박스 규칙으로 등록했다. 현재 서버에서 알람은 메타데이터로 조회된다.
+  - 실제 SDK·서버·두 Feature Pack을 등록한 통합 시험은 CycloneDDS(Domain 109) 7/7, Fast DDS(Domain 119) 7/7이 통과했다. 두 팩의 Odometry 지표를 WS와 SQLite에서 대조했고, 동시 세션 409, SIGTERM 시 WS 1001, MCAP 재읽기, 제어된 Abort 전후 스냅숏과 목록·상세 일치, 서버 SIGKILL 뒤 `FAILED` 세션과 고아 recorder의 정리, SQLite 잠금 해제 뒤 batch 재시도를 확인했다. 가짜 SDK 서버 회귀 시험 58/58과 계약 시험 29/29도 통과했다.
+  - `GET /internal/v1/diagnostics`로 실제 recorder와 live 클라이언트 3개를 붙인 새 DB에서 약 10초씩 측정했다. 각 조건에서 batch 실패, Native 유실·거부, Writer 유실과 WS 유실은 0이었다. batch 최대는 서버 시작 이후 누적 값이며 평균·점유율·루프 지연은 측정 구간 값이다. [측정 방법](docs/architecture/module-design.md#이벤트-루프와-배압)
+
+    | RMW / 발행률 | SDK 수신 / SQLite 기록 행 | batch 평균 / 누적 최대(ms) | Writer 루프 점유 | 루프 지연 p99 / 최대(ms) |
+    | --- | ---: | ---: | ---: | ---: |
+    | CycloneDDS / 200 Hz | 2,000 / 33,915 | 2.410 / 8.591 | 2.289% | 3.599 / 8.792 |
+    | CycloneDDS / 1,000 Hz | 10,013 / 170,629 | 4.687 / 18.190 | 9.456% | 15.100 / 19.622 |
+    | Fast DDS / 200 Hz | 2,000 / 33,932 | 2.546 / 10.663 | 2.419% | 4.156 / 10.414 |
+    | Fast DDS / 1,000 Hz | 10,002 / 169,592 | 4.705 / 17.370 | 9.408% | 13.118 / 25.291 |
+
+  - `docs/`와 `AGENTS.md`의 상대 링크·앵커 오류는 0건이다. 실제 Nav2·로봇, 인증·운영 권한, WAL 백업 정책, 장시간 DB 성장과 조회 비용은 검증 범위 밖이다. retention과 디스크 한도는 미구현이다. `nav2_monitor.py`는 Native SDK가 Nav2 상태 토픽과 파라미터 읽기를 지원할 때 SDK 통합 후보로 남겼다. [미결 항목](docs/reviews/open-issues.md)
+
+- [Antigravity] - v0.2 Track B PL 리뷰를 통과 처리하고(v0.2 R07·R08 검증 종결), **v0.3(RAIS Studio: SCADA + 3D Digital Twin + 읽기 전용 Replay + STEP→glTF + URDF/TF 검증)** 작업 배치를 [PL 작업 배치표](docs/development/work-allocation.md#26-v03-상세-작업-배치--rais-studio-scada--3d-digital-twin-replay--urdftf-검증-다음-착수)에 추가했다.
+  - 리뷰 확인: `@rais/feature-amr`·`@rais/feature-vehicle-ackermann`(각 3/3), 실제 서버·SDK 통합 시험 양 RMW 각 7/7, 200/1000 Hz SQLite·루프 지연 실측(손실 0), R07·R08 및 OI-06·11·13 갱신.
+  - 다음 작업: 사용자 승인 후 1단계로 Sub Dev(Codex)가 v0.2 Track B 커밋·`main` 병합·푸시 후 `reidlo5135/v0.3-studio` 브랜치에서 `@rais/contracts` v0.3 계약을 선행 작성하고, 2단계로 Main Dev(Claude Code: `apps/server`+`apps/web`)와 Sub Dev(Codex: `services/ai`+`tests/integration/v0.3`)를 완전 병렬 투입한다.

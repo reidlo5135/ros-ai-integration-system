@@ -7,6 +7,7 @@
     },
     "workspaces": [
         "packages/*",
+        "packages/features/*",
         "apps/*"
     ],
     "scripts": {
@@ -19,6 +20,8 @@
         "test:sdk": "npm test -w @rais/sdk",
         "test:server": "npm run build:server && npm test -w @rais/server",
         "test:server:ros": "npm run build:server && npm run test:ros -w @rais/server",
+        "test:features": "npm run build -w @rais/contracts && npm test -w @rais/feature-amr -w @rais/feature-vehicle-ackermann",
+        "test:integration:v0.2": "npm run build:server && npm run build -w @rais/feature-amr -w @rais/feature-vehicle-ackermann && tools/with-ros.sh node --test tests/integration/v0.2/*.test.mjs",
         "format:cpp": "find packages/native packages/sdk/binding \\( -name '*.cpp' -o -name '*.hpp' \\) -print0 | xargs -0 clang-format -i",
         "format:cpp:check": "find packages/native packages/sdk/binding \\( -name '*.cpp' -o -name '*.hpp' \\) -print0 | xargs -0 clang-format --dry-run --Werror"
     }

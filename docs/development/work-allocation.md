@@ -74,6 +74,27 @@ v0.1(Track A·Track B)이 완료됨에 따라 **R07(NestJS·SQLite·MCAP·Featur
 
 ---
 
+## 2.6. v0.3 상세 작업 배치 — RAIS Studio (SCADA + 3D Digital Twin), Replay & URDF/TF 검증 (다음 착수)
+
+v0.2(Track A·Track B)가 완료됨에 따라 **R09(SCADA + 3D Digital Twin + 읽기 전용 Replay + STEP→glTF)**와 **R10(UC-4 URDF/TF 정합성 검증)**을 구축하며, `services/ai` Python 엔진의 첫 기반을 연다.
+
+### 실행 순서
+1. **1단계 (선행 · Sub Dev Codex)**: v0.2 Track B 커밋 → `reidlo5135/v0.2-contracts`를 `main` 병합·푸시(사용자 승인 후, v0.2 공식 종결) → 새 브랜치 `reidlo5135/v0.3-studio`에서 **`@rais/contracts` v0.3 계약 확장** (Replay, Asset, STEP→glTF 변환 잡, URDF/TF 정합성 검증 API·리포트 DTO + `services/ai` HTTP 계약) 및 `docs/specification/service-contracts.md` 갱신 후 로컬 커밋.
+2. **2단계 (완전 병렬 · 파일 충돌 0)**:
+   - **Main Dev (Claude Code) — v0.3 Track A (`apps/server/**` + `apps/web/**` 수직 관통)**:
+     - `apps/server`: 읽기 전용 MCAP Replay 모듈(별도 리더 프로세스, 운영 ROS Domain publish 0 보장), Asset 업로드/서빙(`urdf`, `step`, `gltf`, `slam_map`, `gazebo_sdf`), `services/ai` HTTP 브리지(`ai-bridge`)
+     - `apps/web` (`@rais/web`, React + TypeScript + Vite CSR):
+       1. **SCADA 대시보드**: 상단 글로벌 바(로봇·세션·Live/Replay·유실 배지), Robot Card, 고빈도 다운샘플링 시계열 그래프, Nav2 Abort 블랙박스 뷰, Replay seek/play/pause/배속 타임라인
+       2. **3D/2D Digital Twin Viewport (Three.js)**: URDF 로더(실시간/리플레이 TF 구동), glTF/STEP 변환 모델 로더, 2D SLAM Occupancy Grid, Gazebo SDF 기본 월드 로더, Live/Replay 비교 뷰, URDF/TF 불일치 링크 3D 하이라이트
+       3. **URDF/TF 검증 UI**: 검증 실행·심각도별 리포트·3D 포커스 연동
+   - **Sub Dev (Codex) — v0.3 Track B (`services/ai/**` + `tests/integration/v0.3/**` + 문서 마감)**:
+     - `services/ai/` (`COLCON_IGNORE` 포함): Python HTTP 서비스(OpenAPI/헬스체크, NestJS와 완전 프로세스 격리)
+     - **UC-4 URDF/TF 정합성 검증 엔진** (`services/ai/urdf_tf/`): URDF 링크·조인트·extrinsics ↔ TF 트리·지연·주파수·Kinematics 프로파일 대조 및 의도적 오류 5종 이상 자동 탐지(pytest)
+     - **STEP(`.stp`)→glTF 변환 파이프라인** (`services/ai/cad/`): 단위(mm↔m)·축 정렬·메시 검증(호스트 의존성 점검 포함)
+     - `tests/integration/v0.3/`: 정상/오류 URDF·SLAM Map·Gazebo SDF·STEP 샘플 fixture, 서버↔`services/ai`↔Replay E2E(운영 ROS Domain 무발행 검증 포함) 및 R09·R10·OI-08·OI-12·OI-14 갱신
+
+---
+
 ## 3. 중장기 마일스톤별 작업 배치 (v0.2 ~ v1.0)
 
 | 버전 | 목표 (유스케이스) | Main Dev (Claude Code) | Sub Dev (Codex) |

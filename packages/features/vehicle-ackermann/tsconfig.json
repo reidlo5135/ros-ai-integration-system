@@ -1,0 +1,5 @@
+{
+    "extends": "../../../tsconfig.base.json",
+    "compilerOptions": { "types": [], "rootDir": ".", "outDir": "dist", "resolveJsonModule": true },
+    "include": ["index.ts"]
+}

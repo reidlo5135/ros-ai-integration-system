@@ -1,0 +1,68 @@
+{
+    "schemaVersion": 1,
+    "id": "vehicle-ackermann",
+    "domain": "vehicle",
+    "name": "Ackermann vehicle",
+    "kinematicsProfile": {
+        "kind": "ackermann",
+        "parameters": [
+            { "name": "wheelbase", "type": "number", "unit": "m", "min": 0.1 },
+            { "name": "min-turning-radius", "type": "number", "unit": "m", "min": 0.15 },
+            {
+                "name": "max-steering-angle",
+                "type": "number",
+                "unit": "rad",
+                "min": 0.001,
+                "max": 0.7
+            }
+        ]
+    },
+    "topicAdapters": [
+        { "id": "odometry", "topic": "/odom", "messageType": "nav_msgs/msg/Odometry" }
+    ],
+    "metricAdapters": [
+        {
+            "id": "ackermann-odom-x",
+            "topicAdapterId": "odometry",
+            "fieldPath": ["pose", "pose", "position", "x"],
+            "unit": "m"
+        },
+        {
+            "id": "ackermann-linear-x",
+            "topicAdapterId": "odometry",
+            "fieldPath": ["twist", "twist", "linear", "x"],
+            "unit": "m/s"
+        },
+        {
+            "id": "ackermann-yaw-rate",
+            "topicAdapterId": "odometry",
+            "fieldPath": ["twist", "twist", "angular", "z"],
+            "unit": "rad/s"
+        }
+    ],
+    "alarmRules": [
+        {
+            "id": "ackermann-yaw-rate-high",
+            "metricAdapterId": "ackermann-yaw-rate",
+            "operator": "gt",
+            "threshold": 0.8,
+            "severity": "WARNING"
+        },
+        {
+            "id": "ackermann-yaw-rate-low",
+            "metricAdapterId": "ackermann-yaw-rate",
+            "operator": "lt",
+            "threshold": -0.8,
+            "severity": "WARNING"
+        }
+    ],
+    "blackboxTriggerRules": [],
+    "studioWidgets": [
+        {
+            "id": "ackermann-motion",
+            "kind": "chart",
+            "title": "Vehicle motion",
+            "metricAdapterIds": ["ackermann-linear-x", "ackermann-yaw-rate"]
+        }
+    ]
+}

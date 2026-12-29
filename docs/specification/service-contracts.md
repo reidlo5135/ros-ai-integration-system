@@ -2,31 +2,32 @@
 
 [문서 홈](../README.md) · [백엔드·Studio](../architecture/backend-studio.md) · [Copilot](../architecture/intelligence-copilot.md)
 
-v0.2 REST·WebSocket·SQLite 모델·Feature 매니페스트는 `IMPLEMENTED` 상태의 공유 계약이다. `@rais/contracts`의 스키마와 테스트가 직렬화 및 입력 검증 기준이다. NestJS 라우터·SQLite 마이그레이션·MCAP 관리·ROS 트리거 수집은 2단계에서 이 계약을 사용해 구현한다. [패키지 진입점](../../packages/contracts/src/index.ts) · [계약 단위 시험](../../packages/contracts/test/contracts.test.mjs)
+v0.2 REST·WebSocket·SQLite 모델·Feature 매니페스트는 `IMPLEMENTED` 상태의 공유 계약이다. `@rais/contracts`의 스키마와 테스트가 직렬화 및 입력 검증 기준이며, NestJS 서버가 이 계약을 사용한다. [패키지 진입점](../../packages/contracts/src/index.ts) · [계약 단위 시험](../../packages/contracts/test/contracts.test.mjs) · [서버 README](../../apps/server/README.md)
 
 ## REST와 시각 표현
 
-기본 경로는 `/api/v1`이다. 아래 표의 경로는 이 접두사에 상대적이다. 서버는 각 리소스에 대한 로봇·세션 권한을 확인하고 `REST_ROUTES`의 `request`와 `response` 스키마로 데이터를 검증한다. `RestRequestInput<Route>`는 파싱 전 요청, `RestRequest<Route>`는 파싱 결과, `RestResponse<Route>`는 응답 타입이다. `createSession`은 HTTP 헤더에서 `idempotency-key`를 골라 검증한다. [라우트 스키마](../../packages/contracts/src/rest.ts)
+기본 경로는 `/api/v1`이다. 아래 표의 경로는 이 접두사에 상대적이다. 서버는 `REST_ROUTES`의 `request`와 `response` 스키마로 데이터를 검증한다. `RestRequestInput<Route>`는 파싱 전 요청, `RestRequest<Route>`는 파싱 결과, `RestResponse<Route>`는 응답 타입이다. `createSession`은 HTTP 헤더에서 `idempotency-key`를 골라 검증한다. v0.2는 기본 loopback 바인딩과 브라우저 Origin 제한을 적용하며, 인증과 로봇·세션별 접근 제어는 후속 범위다. [라우트 스키마](../../packages/contracts/src/rest.ts) · [서버 실행 범위](../../apps/server/README.md)
 
 | 메서드·경로 | 요청 및 결과 |
 | --- | --- |
 | `GET /robots` · `GET /robots/{robotId}` | 로봇 목록. 상세는 연결 상태·마지막 관측 시각·오류·지원 토픽을 포함한다. |
 | `GET /sessions` · `GET /sessions/{sessionId}` | 목록의 `robotId`, `state`, 시간 구간 필터와 세션 상태·손실 요약을 제공한다. 시간 구간은 `startedAtUnixNs`에 적용한다. |
-| `POST /sessions` · `POST /sessions/{sessionId}/stop` | `{ robotId }`와 `Idempotency-Key`를 받아 201과 세션을 반환한다. 동일 권한 범위에서 같은 키와 본문은 같은 결과를, 같은 키와 다른 본문은 409를 반환한다. stop은 본문 없이 호출하며 반복 요청에도 현재 세션을 200으로 반환한다. |
+| `POST /sessions` · `POST /sessions/{sessionId}/stop` | `{ robotId }`와 `Idempotency-Key`를 받아 201과 세션을 반환한다. 같은 키와 본문은 기존 세션을, 같은 키와 다른 본문은 409 `CONFLICT`를 반환한다. 프로세스당 활성 세션은 하나이며 활성 세션이 있으면 별도의 생성 요청도 409다. stop은 본문 없이 호출하며 반복 요청에도 현재 세션을 200으로 반환한다. |
 | `GET /sessions/{sessionId}/telemetry` · `GET /sessions/{sessionId}/events` | `from`, `to` 필수. `topicId`와 `metric`(telemetry) 또는 `kind`(events)로 필터링한다. 표본 페이지에 `coverage`와 `dataStatus`를 추가한다. |
-| `GET /sessions/{sessionId}/recordings` · `GET /recordings` · `GET /recordings/{recordingId}` | 목록 `state` 필터, 전역 목록 `sessionId` 필터, 기록 시간 구간·토픽·크기·손실 증거. 권한이 있는 `READY` 기록에 한해 opaque `downloadRef`를 반환할 수 있다. |
+| `GET /sessions/{sessionId}/recordings` · `GET /recordings` · `GET /recordings/{recordingId}` | 목록 `state` 필터, 전역 목록 `sessionId` 필터, 기록 시간 구간·토픽·크기·손실 증거. `downloadRef`는 `READY`를 포함한 모든 상태에서 v0.2에 `null`이다. |
 | `GET /jobs` · `GET /jobs/{jobId}` · `POST /jobs/{jobId}/cancel` | 목록 `sessionId`·`state` 필터, 상세 상태·진행률·종료 코드. 취소 요청은 본문 없이 받으며 처리 시점의 Job을 반환한다. |
 | `GET /sessions/{sessionId}/blackbox` · `GET /blackbox` · `GET /blackbox/{bundleId}` | Nav2 Abort 번들 목록과 상세. 목록 `state` 필터, 전역 목록 `sessionId` 필터를 제공한다. |
 | `GET /features` · `GET /features/{featureId}` | `domain`으로 목록을 필터링하고 서버에 등록된 `FeatureManifest`를 반환한다. |
 
 - 자원 ID는 128자 이하이며 ASCII 영숫자로 시작하고 이후 영숫자, `.`, `_`, `-`를 사용한다. 공개 DTO는 저장 경로·Recorder PID·ROS 연결 프로파일 참조를 제외한다.
 - Unix ns는 부호 있는 64비트 범위의 정규 10진 문자열로 직렬화한다. `toUnixNs`로 `bigint`를 변환한다. 시간 구간은 반개구간 `[from, to)`이며 `from < to`여야 한다. telemetry와 events의 기간 검색과 정렬에는 `receivedUnixNs`를 쓰며 같은 시각의 행은 `id`로 정렬한다. ROS source stamp는 `sourceTime`과 `sourceClock`으로 표현한다.
-- 목록 쿼리는 `limit` 1~500(기본 100)과 선택적 opaque `cursor`를 지원한다. 반환 형식은 `{ items, nextCursor }`이고 `null`은 마지막 페이지다. 서버는 커서를 동일한 필터·범위·정렬·접근 권한에 바인딩한다. 세션 목록은 시작 시각과 ID, 시계열 외의 다른 목록은 ID 오름차순을 사용한다. 시계열 페이지의 `coverage`는 조회 가능한 보존 구간 또는 `null`이며 `dataStatus`는 `AVAILABLE`, `PARTIAL`, `NO_DATA` 중 하나다. `NO_DATA`는 HTTP 200, 빈 `items`, `nextCursor: null`이다.
+- 목록 쿼리는 `limit` 1~500(기본 100)과 선택적 opaque `cursor`를 지원한다. 반환 형식은 `{ items, nextCursor }`이고 `null`은 마지막 페이지다. 서버는 커서를 동일한 조회 경로의 필터·범위·정렬에 바인딩한다. 세션 목록은 시작 시각과 ID, 시계열 외의 다른 목록은 ID 오름차순을 사용한다. 시계열 페이지의 `coverage`는 조회 가능한 보존 구간 또는 `null`이며 `dataStatus`는 `AVAILABLE`, `PARTIAL`, `NO_DATA` 중 하나다. `NO_DATA`는 HTTP 200, 빈 `items`, `nextCursor: null`이다.
+- 세션 `loss.writerDropped`는 SQLite에 쓰이지 못한 **지표 행 수**다. `loss.nativeDropped`는 SDK 큐에서 유실된 **ROS 메시지 수**, `loss.nativeRejected`는 SDK가 거부한 **ROS 메시지 수**다. Odometry 메시지 하나에서 여러 지표 행이 생성되므로 이 값은 각 단위로 표시한다.
 - 오류 본문은 `{ code, message, requestId }`다. `HTTP_STATUS_BY_ERROR`가 400 `INVALID_ARGUMENT`, 401 `UNAUTHENTICATED`, 403 `FORBIDDEN`, 404 `NOT_FOUND`, 409 `CONFLICT`, 429 `RATE_LIMITED`, 500 `INTERNAL_ERROR`, 503 `UNAVAILABLE`을 매핑한다. `requestId`는 서버 로그와 요청을 연결한다. [공통 스키마](../../packages/contracts/src/common.ts)
 
 ## WebSocket live
 
-`/ws/v1/live`에서 연결 인증 후 클라이언트는 `{ schemaVersion: 1, type: "subscribe", requestId, sessionId, topicIds }`를 보낸다. `topicIds`는 비어 있지 않은 고유 ID 배열이다. v0.2 연결에는 활성 live 구독 하나를 둔다. 재구독은 연결을 새로 열고 필요한 과거 데이터는 REST로 조회한다.
+`/ws/v1/live`에서 Origin 검사를 통과한 연결의 클라이언트는 `{ schemaVersion: 1, type: "subscribe", requestId, sessionId, topicIds }`를 보낸다. `topicIds`는 비어 있지 않은 고유 ID 배열이다. v0.2 연결에는 활성 live 구독 하나를 둔다. 재구독은 연결을 새로 열고 필요한 과거 데이터는 REST로 조회한다.
 
 | 서버 `type` | 공통 필드 외 본문 |
 | --- | --- |
@@ -68,7 +69,19 @@ v0.2 REST·WebSocket·SQLite 모델·Feature 매니페스트는 `IMPLEMENTED` �
 | `blackboxTriggerRules` | `nav2.abort` 이벤트, 전후 시간창(ms), 링버퍼 바이트 상한 |
 | `studioWidgets` | 카드·그래프·오버레이·타임라인의 제목과 metric 어댑터 ID |
 
-각 배열의 ID와 kinematics 파라미터 이름은 해당 배열에서 유일하다. 연결된 토픽·metric 어댑터 ID는 같은 매니페스트 안에서 해석한다. 이 계약은 관측과 표시 규칙을 선언하며 실행 코드는 2단계의 명시적 등록 경로에서 연결한다.
+각 배열의 ID와 kinematics 파라미터 이름은 해당 배열에서 유일하다. 연결된 토픽·metric 어댑터 ID는 같은 매니페스트 안에서 해석한다. v0.2 서버는 세션에 설정한 토픽과 메시지 타입이 일치하는 Odometry 어댑터의 `fieldPath`를 ROS 메시지 구조(`pose.pose.position.x`, `twist.twist.linear.x` 등)로 읽고 어댑터 ID로 지표를 저장·전송한다. Kinematics 범위·`alarmRules`·위젯은 공개 메타데이터다. AMR의 Localization 규칙은 Odometry 위치 경계 예시이며, `nav2.abort`에는 `blackboxTriggerRules`가 적용된다. 알람 평가와 차량별 제약 적용은 후속 범위다.
+
+서버 설정의 `features`에 `@rais/feature-amr`와 `@rais/feature-vehicle-ackermann`을 넣으면 각 모듈의 `manifest`가 로드된다. JSON을 쓰려면 설정 파일을 기준으로 매니페스트의 상대 경로 또는 절대 경로를 넣는다. 로봇의 `featureId`는 각각 `amr`, `vehicle-ackermann`이며, 예제의 Odometry 토픽은 `/odom`이다. [AMR 매니페스트](../../packages/features/amr/manifest.json) · [Ackermann 매니페스트](../../packages/features/vehicle-ackermann/manifest.json)
+
+## 내부 운영 경로
+
+`/internal/v1`은 운영 도구와 통합 시험용이다. Studio는 `/api/v1`과 `/ws/v1/live`의 공유 계약을 사용한다. [서버 운영 경로](../../apps/server/README.md#계약-밖의-운영-경로)
+
+| 경로 | 동작 |
+| --- | --- |
+| `GET /internal/v1/diagnostics` | Writer의 batch·실패·큐 지표, 이벤트 루프 지연, WS 손실과 현재 SDK 상태를 조회한다. |
+| `POST /internal/v1/diagnostics/event-loop/reset` | 서버의 이벤트 루프 지연 히스토그램을 초기화한다. |
+| `POST /internal/v1/sessions/{sessionId}/nav2-abort` | `blackbox.controlTrigger: true`일 때 선택적 `{ reason }`으로 관측용 Abort 이벤트를 생성하고, 202와 `{ eventId, bundleIds }`를 반환한다. 이 경로는 로봇에 명령을 보내지 않는다. |
 
 ## MCP 읽기 도구
 

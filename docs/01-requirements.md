@@ -32,3 +32,12 @@ v0.1의 검증 범위는 호스트 내부 ROS Domain 하나, SDK 인스턴스 �
 | R15 | v0.7 | UC-5 | AGV, AMR, OHT, Fleet, Vehicle 도메인 기능을 코어 수정 없이 Feature Pack으로 장착해 다중 로봇 관제·전용 SCADA 위젯·Kinematics 프로파일·MCP 도구를 확장한다. |
 
 실제 로봇에 대한 자동 제어 및 무승인 파라미터 변경은 금지한다([ADR-012](decisions/ADR-012-observer-first.md), [ADR-014](decisions/ADR-014-rais-rebrand-and-ai-architecture.md)). 처리량, 지연, 메모리, 복구 시간의 목표 수치는 워크로드를 정의하고 기준선을 측정한 후 확정한다. [실험·벤치마크](research/experiment-benchmark.md)
+
+## v0.2 구현 검증
+
+2026-12-29 실제 `@rais/server`, `@rais/sdk`, ROS 2 Jazzy Odometry publisher, `ros2 bag record`와 두 Feature Pack으로 통합 시험을 실행했다. CycloneDDS(Domain 109)와 Fast DDS(Domain 119)에서 각각 **7/7**이 통과했다. `measures SQLite and event-loop diagnostics at 200 Hz`와 `measures SQLite and event-loop diagnostics at 1000 Hz`의 실측은 모듈 설계에 기록했다. [Track B 통합 시험](../tests/integration/v0.2/platform.test.mjs) · [SQLite 측정](architecture/module-design.md#이벤트-루프와-배압) · [작업 기록](../AGENTS.md#2026-12-29)
+
+| ID | v0.2 완료 증거와 판정 |
+| --- | --- |
+| R07 | `TESTED` · `registers both Feature Packs and maps their Odometry fields into SQLite and live messages`에서 두 매니페스트 등록과 지표 값·단위의 WS/SQLite 일치를 확인했다. `collects one session through SQLite, MCAP and live WS, then closes WS with 1001`에서 두 번째 활성 세션 409, 실제 MCAP 재읽기, 종료·재시작 뒤 SQLite 기간 조회를 확인했다. `recovers a RUNNING session and its orphan MCAP recorder after server SIGKILL`과 `retries a real SQLite writer batch after the write lock is released`는 복구 경로를 검증한다. Replay와 학습 실행은 후속 버전 범위다. [Track B 통합 시험](../tests/integration/v0.2/platform.test.mjs) |
+| R08 | `TESTED` · `stores a controlled Nav2 Abort bundle with pre- and post-trigger Odometry`에서 AMR 규칙의 전후 시간창, 이벤트 ID·MCAP 참조, JSONL 원본, REST 목록·상세 일치 및 미수집 소스의 `MISSING` 표기를 확인했다. Track A의 `an aborted NavigateToPose goal gives a bundle`은 Jazzy 액션 fixture의 abort·scan·파라미터 관측 경로를 검증했다. 실제 Nav2와 로봇의 운용 검증은 OI-13에 남아 있다. [Track B 통합 시험](../tests/integration/v0.2/platform.test.mjs) · [Track A ROS 시험](../apps/server/test/ros/pipeline.test.mts) |

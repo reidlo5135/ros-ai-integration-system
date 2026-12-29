@@ -29,9 +29,9 @@
 
 | ID | 시점 | 상태 | 검증할 내용 |
 | --- | --- | --- | --- |
-| OI-06 | v0.2 | `REQUIRES_VALIDATION` | SQLite Writer 위치·WAL 백업/체크포인트, MCAP/DB 상태 복구와 권한·retention을 고정한다. |
-| OI-11 | v0.2 | `REQUIRES_VALIDATION` | 기록 프로세스의 시작·취소, 서버 재시작 뒤 상태 정리, SQLite 쓰기가 이벤트 루프에 주는 영향을 측정한다. |
-| OI-13 | v0.2 | `REQUIRES_VALIDATION` | **Nav2 Abort 블랙박스 트리거**(UC-2): 어떤 Nav2 action/lifecycle/topic 신호를 abort 트리거로 삼을지, 전후 시간창(예: `-20s ~ +5s`) 메모리 링버퍼 상한과 ROS 2 파라미터 스냅숏 수집 방식을 확정한다. |
+| OI-06 | v0.2 | `REQUIRES_VALIDATION` | 로컬 WAL·단일 batch Writer, SQLite 잠금 해제 후 재시도, 서버 SIGKILL 후 DB 상태 복구와 MCAP 재읽기는 두 RMW에서 `VERIFIED`다. WAL 백업·체크포인트 정책, 인증·운영 권한 검증이 남아 있으며 retention과 디스크 한도는 미구현이다. [통합 시험](../../tests/integration/v0.2/platform.test.mjs) |
+| OI-11 | v0.2 | `VERIFIED` | v0.2 로컬 기준선에서 recorder 시작·종료와 재시작 뒤 고아 정리를 두 RMW로 검증했다. 별도 Track A 단위 시험에서 작업 취소를 확인했다. 200/1000 Hz에서 SQLite batch 지연과 루프 점유를 실측했다. 장시간 DB 비대화·누적 데이터의 조회 비용은 미측정이다. [Track A 보고서](v0.2-track-a-report.md#검증) · [SQLite 측정](../architecture/module-design.md#이벤트-루프와-배압) |
+| OI-13 | v0.2 | `REQUIRES_VALIDATION` | 제어 트리거로 `-20 s ~ +5 s`의 Odometry·이벤트·MCAP 참조를 두 RMW에서 자동 저장·조회했다(`VERIFIED`). Track A의 NavigateToPose 액션 fixture는 abort와 파라미터 수집 경로를 검증했다. 실제 Nav2·로봇과 도메인별 토픽 구성은 미검증이다. 읽기 전용 `nav2_monitor.py`는 SDK가 Nav2 상태·파라미터 수신을 지원할 때 통합 후보로 검토한다. [블랙박스 계약](../specification/service-contracts.md#nav2-abort-블랙박스) · [Track A ROS 시험](../../apps/server/test/ros/pipeline.test.mts) |
 | OI-07 | v0.2+ | `UNVERIFIED` | `ros-telemetry-server`와 `ros-rcs`의 직접 코드 반입 전 라이선스를 확인한다. Humble 실제 로봇과의 QoS, 메시지/TF 연동 호환성을 시험한다. |
 | OI-12 | v0.3 | `REQUIRES_VALIDATION` | 리플레이 프로세스의 구현 언어(`packages/native/replay` 후보), seek 방식, 서버로 샘플을 전달하는 IPC 형식을 정한다. |
 | OI-08 | v0.3 | `REQUIRES_VALIDATION` | ROS clock 변경·bag seek 이후 TF 재구성, large map/scan/3D 모델 부하에 대한 Three.js 렌더러와 다운샘플링·coalescing 전략을 확인한다. |

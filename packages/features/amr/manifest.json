@@ -1,0 +1,84 @@
+{
+    "schemaVersion": 1,
+    "id": "amr",
+    "domain": "amr",
+    "name": "Differential-drive AMR",
+    "kinematicsProfile": {
+        "kind": "diff_drive",
+        "parameters": [
+            { "name": "wheel-radius", "type": "number", "unit": "m", "min": 0.001 },
+            { "name": "track-width", "type": "number", "unit": "m", "min": 0.001 },
+            { "name": "max-linear-speed", "type": "number", "unit": "m/s", "min": 0 },
+            { "name": "max-yaw-rate", "type": "number", "unit": "rad/s", "min": 0 }
+        ]
+    },
+    "topicAdapters": [
+        { "id": "odometry", "topic": "/odom", "messageType": "nav_msgs/msg/Odometry" }
+    ],
+    "metricAdapters": [
+        {
+            "id": "amr-odom-x",
+            "topicAdapterId": "odometry",
+            "fieldPath": ["pose", "pose", "position", "x"],
+            "unit": "m"
+        },
+        {
+            "id": "amr-odom-y",
+            "topicAdapterId": "odometry",
+            "fieldPath": ["pose", "pose", "position", "y"],
+            "unit": "m"
+        },
+        {
+            "id": "amr-linear-x",
+            "topicAdapterId": "odometry",
+            "fieldPath": ["twist", "twist", "linear", "x"],
+            "unit": "m/s"
+        },
+        {
+            "id": "amr-yaw-rate",
+            "topicAdapterId": "odometry",
+            "fieldPath": ["twist", "twist", "angular", "z"],
+            "unit": "rad/s"
+        }
+    ],
+    "alarmRules": [
+        {
+            "id": "localization-east-bound",
+            "metricAdapterId": "amr-odom-x",
+            "operator": "gt",
+            "threshold": 100,
+            "severity": "WARNING"
+        },
+        {
+            "id": "localization-west-bound",
+            "metricAdapterId": "amr-odom-x",
+            "operator": "lt",
+            "threshold": -100,
+            "severity": "WARNING"
+        }
+    ],
+    "blackboxTriggerRules": [
+        {
+            "id": "amr-nav2-abort",
+            "eventKind": "nav2.abort",
+            "preWindowMs": 20000,
+            "postWindowMs": 5000,
+            "maxBufferBytes": 33554432
+        }
+    ],
+    "studioWidgets": [
+        {
+            "id": "amr-motion",
+            "kind": "chart",
+            "title": "AMR motion",
+            "metricAdapterIds": ["amr-linear-x", "amr-yaw-rate"]
+        },
+        {
+            "id": "amr-localization",
+            "kind": "overlay",
+            "title": "Odometry position",
+            "metricAdapterIds": ["amr-odom-x", "amr-odom-y"]
+        },
+        { "id": "amr-aborts", "kind": "timeline", "title": "Nav2 Abort", "metricAdapterIds": [] }
+    ]
+}

@@ -1,0 +1,25 @@
+{
+    "name": "@rais/feature-amr",
+    "version": "0.2.0",
+    "description": "RAIS differential-drive AMR observation feature",
+    "private": true,
+    "license": "Apache-2.0",
+    "type": "module",
+    "exports": {
+        ".": {
+            "types": "./dist/index.d.ts",
+            "default": "./dist/index.js"
+        },
+        "./manifest.json": "./manifest.json"
+    },
+    "scripts": {
+        "build": "tsc -p tsconfig.json",
+        "test": "npm run build && node --test test/*.test.mjs"
+    },
+    "dependencies": {
+        "@rais/contracts": "^0.2.0"
+    },
+    "devDependencies": {
+        "typescript": "~6.0.3"
+    }
+}
